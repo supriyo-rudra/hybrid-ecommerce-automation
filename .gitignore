@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & Secrets
+.env
+*.local.json
+
+# Test Reports & Artifacts
+reports/
+allure-results/
+allure-report/
+test-results/
+*.log
+*.png
+*.html
+!postman/**/*.html
+
+# Node / Newman
+node_modules/
+newman/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

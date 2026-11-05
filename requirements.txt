@@ -1,0 +1,17 @@
+# Core Testing
+pytest==8.3.4
+pytest-xdist==3.6.1
+pytest-html==4.1.1
+pytest-rerunfailures==15.0
+allure-pytest==2.13.5
+
+# UI Automation
+selenium==4.27.1
+
+# API & Schema Validation
+requests==2.32.3
+jsonschema==4.23.0
+
+# Configuration & Test Data
+python-dotenv==1.0.1
+Faker==33.1.0

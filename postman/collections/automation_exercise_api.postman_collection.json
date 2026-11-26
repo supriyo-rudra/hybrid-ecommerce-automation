@@ -1,0 +1,524 @@
+{
+  "info": {
+    "name": "Automation Exercise - Hybrid E-Commerce API Suite",
+    "description": "End-to-end API regression suite covering Catalog, Search, User Account CRUD lifecycle, Negative/Boundary checks, Unsupported HTTP methods, and JSON Schema contracts. Note: Automation Exercise exposes Cart & Order checkout strictly via UI session, which are covered in tests/ui/test_checkout_e2e.py.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Catalog & Search",
+      "item": [
+        {
+          "name": "GET All Products (Schema & SLA)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response time < 5000ms', () => pm.expect(pm.response.responseTime).to.be.below(5000));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "const schema = {",
+                  "  type: 'object',",
+                  "  required: ['responseCode', 'products'],",
+                  "  properties: {",
+                  "    responseCode: { const: 200 },",
+                  "    products: {",
+                  "      type: 'array',",
+                  "      minItems: 1,",
+                  "      items: {",
+                  "        type: 'object',",
+                  "        required: ['id', 'name', 'price', 'brand', 'category'],",
+                  "        properties: {",
+                  "          id: { type: 'integer' },",
+                  "          name: { type: 'string', minLength: 1 },",
+                  "          price: { type: 'string', minLength: 1 },",
+                  "          brand: { type: 'string' },",
+                  "          category: { type: 'object' }",
+                  "        }",
+                  "      }",
+                  "    }",
+                  "  }",
+                  "};",
+                  "pm.test('Matches Products JSON schema', () => pm.response.to.have.jsonSchema(schema));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/productsList",
+              "host": ["{{base_url}}"],
+              "path": ["productsList"]
+            }
+          }
+        },
+        {
+          "name": "GET All Brands (Schema)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "const schema = {",
+                  "  type: 'object',",
+                  "  required: ['responseCode', 'brands'],",
+                  "  properties: {",
+                  "    responseCode: { const: 200 },",
+                  "    brands: {",
+                  "      type: 'array',",
+                  "      minItems: 1,",
+                  "      items: {",
+                  "        type: 'object',",
+                  "        required: ['id', 'brand'],",
+                  "        properties: { id: { type: 'integer' }, brand: { type: 'string' } }",
+                  "      }",
+                  "    }",
+                  "  }",
+                  "};",
+                  "pm.test('Matches Brands JSON schema', () => pm.response.to.have.jsonSchema(schema));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/brandsList",
+              "host": ["{{base_url}}"],
+              "path": ["brandsList"]
+            }
+          }
+        },
+        {
+          "name": "POST Search Product (Data-Driven)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.iterationData.get('search_term') && !pm.environment.get('search_term')) {",
+                  "  pm.environment.set('search_term', 'top');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "pm.test('Products array is non-empty', () => pm.expect(body.products.length).to.be.above(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "search_product",
+                  "value": "{{search_term}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/searchProduct",
+              "host": ["{{base_url}}"],
+              "path": ["searchProduct"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Account Lifecycle (CRUD)",
+      "item": [
+        {
+          "name": "POST Create Account",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uid = Date.now().toString(36) + Math.floor(Math.random() * 1000);",
+                  "pm.environment.set('test_email', `newman.qa.${uid}@example.com`);",
+                  "pm.environment.set('test_password', `NewmanPass!${uid.slice(-4)}`);",
+                  "pm.environment.set('test_name', 'Newman QA User');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Account created (responseCode 201)', () => pm.expect(body.responseCode).to.eql(201));",
+                  "pm.test('Message confirms creation', () => pm.expect(body.message).to.eql('User created!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "{{test_name}}", "type": "text" },
+                { "key": "email", "value": "{{test_email}}", "type": "text" },
+                { "key": "password", "value": "{{test_password}}", "type": "text" },
+                { "key": "title", "value": "Mr", "type": "text" },
+                { "key": "birth_date", "value": "15", "type": "text" },
+                { "key": "birth_month", "value": "6", "type": "text" },
+                { "key": "birth_year", "value": "1996", "type": "text" },
+                { "key": "firstname", "value": "Newman", "type": "text" },
+                { "key": "lastname", "value": "Tester", "type": "text" },
+                { "key": "company", "value": "QA Portfolio Labs", "type": "text" },
+                { "key": "address1", "value": "100 Automation Way", "type": "text" },
+                { "key": "address2", "value": "Floor 2", "type": "text" },
+                { "key": "country", "value": "India", "type": "text" },
+                { "key": "zipcode", "value": "560001", "type": "text" },
+                { "key": "state", "value": "Karnataka", "type": "text" },
+                { "key": "city", "value": "Bengaluru", "type": "text" },
+                { "key": "mobile_number", "value": "9876543210", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/createAccount",
+              "host": ["{{base_url}}"],
+              "path": ["createAccount"]
+            }
+          }
+        },
+        {
+          "name": "GET User Detail By Email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "pm.test('Email matches created user', () => pm.expect(body.user.email).to.eql(pm.environment.get('test_email')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/getUserDetailByEmail?email={{test_email}}",
+              "host": ["{{base_url}}"],
+              "path": ["getUserDetailByEmail"],
+              "query": [{ "key": "email", "value": "{{test_email}}" }]
+            }
+          }
+        },
+        {
+          "name": "POST Verify Login (Valid Credentials)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "pm.test('Message confirms user exists', () => pm.expect(body.message).to.eql('User exists!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "email", "value": "{{test_email}}", "type": "text" },
+                { "key": "password", "value": "{{test_password}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/verifyLogin",
+              "host": ["{{base_url}}"],
+              "path": ["verifyLogin"]
+            }
+          }
+        },
+        {
+          "name": "PUT Update Account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "pm.test('Message confirms update', () => pm.expect(body.message).to.eql('User updated!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "name", "value": "{{test_name}}", "type": "text" },
+                { "key": "email", "value": "{{test_email}}", "type": "text" },
+                { "key": "password", "value": "{{test_password}}", "type": "text" },
+                { "key": "title", "value": "Mr", "type": "text" },
+                { "key": "birth_date", "value": "15", "type": "text" },
+                { "key": "birth_month", "value": "6", "type": "text" },
+                { "key": "birth_year", "value": "1996", "type": "text" },
+                { "key": "firstname", "value": "Newman", "type": "text" },
+                { "key": "lastname", "value": "Updated", "type": "text" },
+                { "key": "company", "value": "QA Portfolio Labs", "type": "text" },
+                { "key": "address1", "value": "200 CI/CD Boulevard", "type": "text" },
+                { "key": "address2", "value": "Suite 5", "type": "text" },
+                { "key": "country", "value": "India", "type": "text" },
+                { "key": "zipcode", "value": "500001", "type": "text" },
+                { "key": "state", "value": "Telangana", "type": "text" },
+                { "key": "city", "value": "Hyderabad", "type": "text" },
+                { "key": "mobile_number", "value": "9876543210", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/updateAccount",
+              "host": ["{{base_url}}"],
+              "path": ["updateAccount"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Remove Account (Cleanup)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('HTTP status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('JSON responseCode is 200', () => pm.expect(body.responseCode).to.eql(200));",
+                  "pm.test('Message confirms deletion', () => pm.expect(body.message).to.eql('Account deleted!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "email", "value": "{{test_email}}", "type": "text" },
+                { "key": "password", "value": "{{test_password}}", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/deleteAccount",
+              "host": ["{{base_url}}"],
+              "path": ["deleteAccount"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Negative, Boundary & Method Checks",
+      "item": [
+        {
+          "name": "POST Search Product - Missing Param (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 400', () => pm.expect(body.responseCode).to.eql(400));",
+                  "pm.test('Error message explains missing param', () => pm.expect(body.message).to.include('search_product parameter is missing'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/searchProduct",
+              "host": ["{{base_url}}"],
+              "path": ["searchProduct"]
+            }
+          }
+        },
+        {
+          "name": "POST Verify Login - Invalid Credentials (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 404', () => pm.expect(body.responseCode).to.eql(404));",
+                  "pm.test('User not found message returned', () => pm.expect(body.message).to.eql('User not found!'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "email", "value": "nonexistent.qa@example.com", "type": "text" },
+                { "key": "password", "value": "WrongPass!99", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/verifyLogin",
+              "host": ["{{base_url}}"],
+              "path": ["verifyLogin"]
+            }
+          }
+        },
+        {
+          "name": "POST Verify Login - Missing Email (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 400', () => pm.expect(body.responseCode).to.eql(400));",
+                  "pm.test('Error mentions missing parameter', () => pm.expect(body.message.toLowerCase()).to.include('missing'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "password", "value": "OnlyPassword123!", "type": "text" }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/verifyLogin",
+              "host": ["{{base_url}}"],
+              "path": ["verifyLogin"]
+            }
+          }
+        },
+        {
+          "name": "POST Products List - Unsupported Method (405)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 405', () => pm.expect(body.responseCode).to.eql(405));",
+                  "pm.test('Message states method not supported', () => pm.expect(body.message.toLowerCase()).to.include('not supported'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/productsList",
+              "host": ["{{base_url}}"],
+              "path": ["productsList"]
+            }
+          }
+        },
+        {
+          "name": "PUT Brands List - Unsupported Method (405)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 405', () => pm.expect(body.responseCode).to.eql(405));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/brandsList",
+              "host": ["{{base_url}}"],
+              "path": ["brandsList"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Verify Login - Unsupported Method (405)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Logical responseCode is 405', () => pm.expect(body.responseCode).to.eql(405));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/verifyLogin",
+              "host": ["{{base_url}}"],
+              "path": ["verifyLogin"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

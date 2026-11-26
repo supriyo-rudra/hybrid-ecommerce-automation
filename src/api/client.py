@@ -1,0 +1,91 @@
+"""Simple requests.Session wrapper with retries and timeouts."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from config.settings import settings
+
+logger = logging.getLogger(__name__)
+
+
+class APIClient:
+    """Handles API calls to Automation Exercise with basic retry logic."""
+
+    def __init__(
+        self,
+        base_url: str = settings.api_base_url,
+        timeout: int = settings.api_timeout,
+        retries: int = settings.api_retries,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.session = requests.Session()
+
+        # Retry transient 5xx errors a couple of times before failing the test
+        retry_cfg = Retry(
+            total=retries,
+            backoff_factor=0.5,
+            status_forcelist=(500, 502, 503, 504),
+            allowed_methods=frozenset({"GET", "POST", "PUT", "DELETE"}),
+            raise_on_status=False,
+        )
+        adapter = HTTPAdapter(max_retries=retry_cfg)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
+
+    def _url(self, endpoint: str) -> str:
+        return f"{self.base_url}/{endpoint.lstrip('/')}"
+
+    def request(
+        self,
+        method: str,
+        endpoint: str,
+        *,
+        params: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> requests.Response:
+        url = self._url(endpoint)
+        logger.info("API %s %s", method.upper(), url)
+        response = self.session.request(
+            method=method.upper(),
+            url=url,
+            params=params,
+            data=data,
+            timeout=self.timeout,
+        )
+        logger.info("API Response HTTP %s (%d ms)", response.status_code, int(response.elapsed.total_seconds() * 1000))
+        return response
+
+    def get(self, endpoint: str, params: dict[str, Any] | None = None) -> requests.Response:
+        return self.request("GET", endpoint, params=params)
+
+    def post(self, endpoint: str, data: dict[str, Any] | None = None) -> requests.Response:
+        return self.request("POST", endpoint, data=data)
+
+    def put(self, endpoint: str, data: dict[str, Any] | None = None) -> requests.Response:
+        return self.request("PUT", endpoint, data=data)
+
+    def delete(self, endpoint: str, data: dict[str, Any] | None = None) -> requests.Response:
+        return self.request("DELETE", endpoint, data=data)
+
+    @staticmethod
+    def parse_json(response: requests.Response) -> dict[str, Any]:
+        """Parse response JSON and show the raw body if it isn't valid JSON."""
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise AssertionError(
+                f"Expected JSON response, got HTTP {response.status_code}: {response.text[:300]}"
+            ) from exc
+        if not isinstance(payload, dict):
+            raise AssertionError(f"Expected JSON object, got {type(payload).__name__}")
+        return payload
+
+    def close(self) -> None:
+        self.session.close()

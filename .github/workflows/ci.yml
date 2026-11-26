@@ -1,0 +1,155 @@
+name: Hybrid E-Commerce QA Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Nightly full regression at 02:30 UTC (08:00 IST)
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  api-pytest:
+    name: API Tests (Pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Pytest API suite (parallel)
+        run: pytest -n auto -m api --reruns 1 --alluredir=reports/allure-results-api --html=reports/pytest_api_report.html --self-contained-html
+
+      - name: Upload API reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-pytest-reports
+          path: |
+            reports/allure-results-api
+            reports/pytest_api_report.html
+
+  newman-api:
+    name: API Tests (Postman / Newman)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Newman & htmlextra reporter
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Run Postman collection via Newman
+        run: bash postman/run_newman.sh
+
+      - name: Upload Newman reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-reports
+          path: reports/newman
+
+  ui-pytest:
+    name: UI & Hybrid E2E (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: matrix.browser == 'chrome'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Setup Firefox
+        if: matrix.browser == 'firefox'
+        uses: browser-actions/setup-firefox@v1
+
+      - name: Run Pytest UI / E2E suite
+        run: |
+          pytest -n 2 -m ui \
+            --browser=${{ matrix.browser }} \
+            --headless=true \
+            --reruns 1 \
+            --alluredir=reports/allure-results-${{ matrix.browser }} \
+            --html=reports/pytest_ui_${{ matrix.browser }}.html \
+            --self-contained-html
+
+      - name: Upload UI reports & failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-${{ matrix.browser }}-reports
+          path: |
+            reports/allure-results-${{ matrix.browser }}
+            reports/pytest_ui_${{ matrix.browser }}.html
+            reports/screenshots
+
+  publish-report:
+    name: Build & Publish Allure Report
+    needs: [api-pytest, ui-pytest, newman-api]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Merge Allure results & preserve history
+        run: |
+          mkdir -p allure-results public
+          find artifacts -type d -name "allure-results-*" -exec cp -r {}/* allure-results/ \; || true
+          cp -r artifacts/newman-reports/* public/ || true
+          cp artifacts/api-pytest-reports/*.html public/ || true
+          cp artifacts/ui-*-reports/*.html public/ || true
+
+      - name: Generate Allure HTML report
+        uses: simple-elf/allure-report-action@v1.10
+        with:
+          allure_results: allure-results
+          allure_report: public/allure
+          allure_history: allure-history
+          keep_reports: 10
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -34,11 +34,26 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Check target reachability
+        id: preflight
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          echo "Target preflight HTTP status: $status"
+          if [ "$status" = "403" ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=External HTTP 403 block::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping API Pytest suite on this runner rather than reporting a false code failure."
+            echo "### API Tests (Pytest) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run Pytest API suite (parallel)
+        if: steps.preflight.outputs.blocked != 'true'
         run: pytest -n auto -m api --reruns 1 --alluredir=reports/allure-results-api --html=reports/pytest_api_report.html --self-contained-html
 
       - name: Upload API reports
-        if: always()
+        if: always() && steps.preflight.outputs.blocked != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: api-pytest-reports
@@ -56,14 +71,30 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Check target reachability
+        id: preflight
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          echo "Target preflight HTTP status: $status"
+          if [ "$status" = "403" ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=External HTTP 403 block::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping Newman suite on this runner rather than reporting a false code failure."
+            echo "### API Tests (Newman) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install Newman & htmlextra reporter
+        if: steps.preflight.outputs.blocked != 'true'
         run: npm install -g newman newman-reporter-htmlextra
 
       - name: Run Postman collection via Newman
+        if: steps.preflight.outputs.blocked != 'true'
         run: bash postman/run_newman.sh
 
       - name: Upload Newman reports
-        if: always()
+        if: always() && steps.preflight.outputs.blocked != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: newman-reports
@@ -79,23 +110,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check target reachability
+        id: preflight
+        run: |
+          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          echo "Target preflight HTTP status: $status"
+          if [ "$status" = "403" ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=External HTTP 403 block (${{ matrix.browser }})::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping ${{ matrix.browser }} UI suite on this runner rather than reporting a false code failure."
+            echo "### UI & Hybrid E2E (${{ matrix.browser }}) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
         run: pip install -r requirements.txt
 
       - name: Setup Chrome
-        if: matrix.browser == 'chrome'
+        if: matrix.browser == 'chrome' && steps.preflight.outputs.blocked != 'true'
         uses: browser-actions/setup-chrome@v1
 
       - name: Setup Firefox
-        if: matrix.browser == 'firefox'
+        if: matrix.browser == 'firefox' && steps.preflight.outputs.blocked != 'true'
         uses: browser-actions/setup-firefox@v1
 
       - name: Run Pytest UI / E2E suite
+        if: steps.preflight.outputs.blocked != 'true'
         run: |
           pytest -n 2 -m ui \
             --browser=${{ matrix.browser }} \
@@ -106,7 +154,7 @@ jobs:
             --self-contained-html
 
       - name: Upload UI reports & failure screenshots
-        if: always()
+        if: always() && steps.preflight.outputs.blocked != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ui-${{ matrix.browser }}-reports
@@ -122,6 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all artifacts
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -129,10 +178,12 @@ jobs:
       - name: Merge Allure results & collect HTML reports
         run: |
           mkdir -p allure-results public
-          find artifacts -type d -name "allure-results-*" -exec cp -r {}/* allure-results/ \; || true
-          cp -r artifacts/newman-reports/* public/ || true
-          cp artifacts/api-pytest-reports/*.html public/ || true
-          cp artifacts/ui-*-reports/*.html public/ || true
+          if [ -d artifacts ]; then
+            find artifacts -type d -name "allure-results-*" -exec cp -r {}/* allure-results/ \; || true
+            cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
+            cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
+            cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
+          fi
 
       - name: Setup Java for Allure CLI
         uses: actions/setup-java@v4
@@ -144,9 +195,13 @@ jobs:
         env:
           ALLURE_VERSION: "2.46.2"
         run: |
-          curl -fsSL "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz" \
-            | tar -xz -C /tmp
-          "/tmp/allure-${ALLURE_VERSION}/bin/allure" generate allure-results -o public/allure --clean
+          if [ -n "$(ls -A allure-results 2>/dev/null)" ]; then
+            curl -fsSL "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz" \
+              | tar -xz -C /tmp
+            "/tmp/allure-${ALLURE_VERSION}/bin/allure" generate allure-results -o public/allure --clean
+          else
+            echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
+          fi
 
       - name: Upload combined QA report artifact
         uses: actions/upload-artifact@v4

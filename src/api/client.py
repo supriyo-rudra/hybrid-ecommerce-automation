@@ -76,12 +76,20 @@ class APIClient:
 
     @staticmethod
     def parse_json(response: requests.Response) -> dict[str, Any]:
-        """Parse response JSON and show the raw body if it isn't valid JSON."""
+        """Parse response JSON and show a clear diagnostic if it isn't valid JSON."""
         try:
             payload = response.json()
         except ValueError as exc:
+            body_preview = response.text[:300].strip() or "<empty body>"
+            content_type = response.headers.get("Content-Type", "unknown")
+            hint = (
+                " (likely external WAF/IP block against this runner)"
+                if response.status_code == 403
+                else ""
+            )
             raise AssertionError(
-                f"Expected JSON response, got HTTP {response.status_code}: {response.text[:300]}"
+                f"Expected JSON response, got HTTP {response.status_code}{hint} "
+                f"[Content-Type: {content_type}]: {body_preview}"
             ) from exc
         if not isinstance(payload, dict):
             raise AssertionError(f"Expected JSON object, got {type(payload).__name__}")

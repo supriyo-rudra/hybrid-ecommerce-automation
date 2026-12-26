@@ -33,6 +33,15 @@ class BasePage:
         logger.info("Navigating to %s", url)
         self.driver.get(url)
         self._wait_for_document_ready()
+        body_len = self.driver.execute_script(
+            "return document.body ? document.body.innerText.trim().length : 0;"
+        )
+        if body_len == 0:
+            logger.warning(
+                "Loaded blank page for %s (title=%r) — target may have returned HTTP 403 or empty body",
+                self.driver.current_url,
+                self.driver.title,
+            )
         self.dismiss_ad_overlays()
 
     def _wait_for_document_ready(self) -> None:

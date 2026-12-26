@@ -1,5 +1,5 @@
 /*
- * Lightweight "Documentation" + "Previous Runs" tab injector for Allure 2.46.2.
+ * Lightweight "Run Summary" + "Previous Runs" + "Documentation" tab injector for Allure 2.46.2.
  * - Zero feedback loops (only checks when sidebar DOM is missing, never observes subtree attributes)
  * - Lazy-creates iframes only when a panel is opened (zero startup overhead)
  * - Syncs dark/light theme only when the theme value actually changes
@@ -10,8 +10,34 @@
 
   const DOCS_HASH = "#documentation";
   const RUNS_HASH = "#previous-runs";
+  const SUMMARY_HASH = "#run-summary";
 
   const PANELS = {
+    summary: {
+      itemId: "allure-run-summary-item",
+      linkId: "allure-run-summary-link",
+      frameId: "allure-run-summary-frame",
+      hash: SUMMARY_HASH,
+      title: "Run Summary (date/time, runtime, pass %, build details, software versions)",
+      label: "Run Summary",
+      path: "docs/run-summary.html",
+      icon:
+        '<line x1="18" y1="20" x2="18" y2="10"></line>' +
+        '<line x1="12" y1="20" x2="12" y2="4"></line>' +
+        '<line x1="6" y1="20" x2="6" y2="14"></line>',
+    },
+    runs: {
+      itemId: "allure-previous-runs-item",
+      linkId: "allure-previous-runs-link",
+      frameId: "allure-previous-runs-frame",
+      hash: RUNS_HASH,
+      title: "Previous Runs (Last 7 Days)",
+      label: "Previous Runs",
+      path: "docs/previous-runs.html",
+      icon:
+        '<circle cx="12" cy="12" r="9"></circle>' +
+        '<polyline points="12 7 12 12 15.5 14"></polyline>',
+    },
     docs: {
       itemId: "allure-project-docs-item",
       linkId: "allure-project-docs-link",
@@ -25,18 +51,6 @@
         '<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>' +
         '<line x1="9" y1="7" x2="16" y2="7"></line>' +
         '<line x1="9" y1="11" x2="14" y2="11"></line>',
-    },
-    runs: {
-      itemId: "allure-previous-runs-item",
-      linkId: "allure-previous-runs-link",
-      frameId: "allure-previous-runs-frame",
-      hash: RUNS_HASH,
-      title: "Previous Runs (Last 7)",
-      label: "Previous Runs",
-      path: "docs/previous-runs.html",
-      icon:
-        '<circle cx="12" cy="12" r="9"></circle>' +
-        '<polyline points="12 7 12 12 15.5 14"></polyline>',
     },
   };
 
@@ -79,7 +93,7 @@
     const root = getReportRoot();
     let url = root + panel.path;
     const query = ["theme=" + encodeURIComponent(theme)];
-    if (name === "runs") {
+    if (name === "runs" || name === "summary") {
       // Archived reports live at <root>/archive/<run>/, but the manifest is shared at <root>/archive/runs.json.
       let base = root;
       const match = root.match(/^(.*\/)archive\/\d+\/$/);
@@ -331,7 +345,8 @@
   const navObserver = new MutationObserver(function () {
     if (
       !document.getElementById(PANELS.docs.itemId) ||
-      !document.getElementById(PANELS.runs.itemId)
+      !document.getElementById(PANELS.runs.itemId) ||
+      !document.getElementById(PANELS.summary.itemId)
     ) {
       scheduleCheck();
     }

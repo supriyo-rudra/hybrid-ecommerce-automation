@@ -10,11 +10,12 @@ I built it to avoid slow, flaky UI-only test setups. Instead of signing up and d
 
 ## Live Reports & Embedded Documentation
 
-GitHub Pages publishes all reports automatically from `main` (including an embedded **Documentation** tab inside the Allure sidebar):
+GitHub Pages publishes all reports automatically from `main` (including embedded **Run Summary**, **Previous Runs** and **Documentation** tabs inside the Allure sidebar):
 
 - **Reports Hub:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/
-- **Allure Report (Merged API + UI + BDD + Sidebar Docs):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/
-- **Previous Runs inside Allure (last 7 archived reports + run IDs):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#previous-runs
+- **Allure Report (Merged API + UI + BDD + Sidebar Panels):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/
+- **Run Summary inside Allure (date/time, runtime, counts, pass %, previous pass %, build details & software versions):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#run-summary
+- **Previous Runs inside Allure (last 7 days of archived reports + run IDs):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#previous-runs
 - **Documentation inside Allure:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#documentation
 - **Standalone Documentation:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/docs/
 
@@ -107,12 +108,15 @@ Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI �
 hybrid-ecommerce-automation/
 ├── .github/workflows/ci.yml    # 7-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages, Email
 ├── scripts/
-│   ├── allure_history.py       # Caps Allure history (trend + per-test) to the last 7 runs
-│   ├── allure_archive.py       # Archives full Allure reports for the last 7 runs + runs.json manifest
-│   └── send_report_email.py    # Sends the post-run summary email + plain-text summary attachment
+│   ├── allure_history.py       # Trims Allure history (trend + per-test + run-metadata) to the rolling last 7 days
+│   ├── allure_archive.py       # Archives full Allure reports for the last 7 days + enriched runs.json manifest
+│   ├── build_run_summary.py    # Builds public/allure/run-summary.json (date/time, runtime, pass %, versions, failures)
+│   ├── collect_versions.py     # Collects/merges runtime, browser & library versions from every CI job
+│   └── send_report_email.py    # Sends the enriched post-run summary email + plain-text summary attachment
 ├── docs/
-│   ├── documentation-injector.js # Injects "Documentation" + "Previous Runs" tabs into Allure 2.46.2 sidebar
-│   ├── previous-runs.html      # Sidebar panel listing archived runs with Run #, Actions run ID, stats & links
+│   ├── documentation-injector.js # Injects "Run Summary" + "Previous Runs" + "Documentation" tabs into Allure sidebar
+│   ├── run-summary.html        # Sidebar panel: date/time, runtime, counts, pass %, prev pass %, build details & versions
+│   ├── previous-runs.html      # Sidebar panel listing last-7-days archived runs with Run #, Actions run ID, pass % & links
 │   └── index.html              # Full verbose technical docs (light/dark themes)
 ├── config/settings.py          # Loads URLs, browser, timeouts & report paths from env
 ├── conftest.py                 # CLI flags, WebDriver setup, test_user fixture & base64 screenshots
@@ -221,30 +225,49 @@ Jobs executed:
 2. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
 3. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
 4. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
-5. **`build-report`** (`main` non-PR) — restores the Allure history + archived-report caches (last 7 runs), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims & saves the history, injects the **Documentation** + **Previous Runs** sidebar tabs, archives the full report under `allure/archive/<run_number>/`, builds `index.html`, and uploads `combined-qa-report`
+5. **`build-report`** (`main` non-PR) — restores the Allure history + archived-report caches (last 7 days), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims history by timestamp, merges software versions from every test job, injects the **Run Summary** + **Previous Runs** + **Documentation** sidebar tabs, builds the enriched `run-summary.json`, archives the full report under `allure/archive/<run_number>/` and prunes records older than 7 days, builds `index.html`, and uploads `combined-qa-report`
 6. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
-7. **`notify-email`** (`main` non-PR, `always()`) — emails the run summary (pass/fail, suite results, duration, last-7-run trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
+7. **`notify-email`** (`main` non-PR, `always()`) — emails the enriched run summary (date/time, runtime, pass/fail/error/skipped, pass %, previous pass %, build details, software versions, suite breakdown, failures, slowest tests, tags, last-7-days trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
 
-### Allure History (Last 7 Runs)
+### Allure History & Archived Reports (Last 7 Days)
 
-Every report build seeds `allure-results/history/` from the previous report's history and after generation caps every history file to the **last 7 runs**:
+Retention is **time based, not run-count based**. Every report build seeds `allure-results/history/` from the previous report's history and after generation deletes every record older than the rolling **last 7 days** (`now - 7 × 24h`, UTC):
 
-- `history-trend.json`, `duration-trend.json`, `categories-trend.json`, `retry-trend.json` — newest-first run summaries, capped in **both** `allure/history/` (carry-over data for the next run) and `allure/widgets/` (what the rendered trend charts load)
-- `history.json` — per-test status history (each test keeps at most its last 7 results)
+- `history-trend.json`, `duration-trend.json`, `categories-trend.json`, `retry-trend.json` — newest-first run summaries, filtered in **both** `allure/history/` (carry-over data for the next run) and `allure/widgets/` (what the rendered trend charts load)
+- `history.json` — per-test status history filtered by each item's `time.start` timestamp
+- `run-metadata.json` — alongside the Allure history files, records every run's timestamp, Actions run ID/URL, build details, counts and pass % so trend entries can be aged out reliably (Allure's trend JSON itself has no timestamp field)
 
-The trimmed history is stored in the GitHub Actions cache (`allure-history-<run_id>-<run_attempt>`) and restored on the next run; `allure-results/executor.json` labels each trend point with its **Run #** and GitHub Actions link. The cache is refreshed by every push and nightly run (GitHub evicts caches unused for 7 days), and history starts fresh if the cache is ever evicted.
+The trimmed history (including `run-metadata.json`) is stored in the GitHub Actions cache (`allure-history-<run_id>-<run_attempt>`) and restored on the next run; `allure-results/executor.json` labels each trend point with its **Run #** and GitHub Actions link. Legacy trend entries that pre-date `run-metadata.json` are migrated once with the first date-based run timestamp and age out automatically after 7 days. The cache is refreshed by every push and nightly run (GitHub evicts caches unused for 7 days), and history starts fresh if the cache is ever evicted.
+
+### Run Summary Panel (Inside Allure)
+
+Open the Allure report and click **Run Summary** in the left sidebar (or go directly to `/allure/#run-summary`). The panel is driven by `public/allure/run-summary.json` and shows, for the current run (or the archived run being viewed):
+
+- **Result & test counts:** PASS/FAIL, total / passed / failed / errors (Allure `broken`) / skipped / unknown / retries
+- **Date & time + runtime:** run start (UTC), test start/finish, report generated timestamp, Allure test wall-clock runtime and elapsed time at report build
+- **Pass metrics:** pass percentage (`passed / total`), **previous run pass percentage**, delta in percentage points (▲/▼), and previous run details
+- **Build details:** Run #, Actions run ID/link, attempt, workflow, trigger/event, branch, commit SHA, actor, repository
+- **Suites & test details:** per-suite PASS/FAIL + counts + pass %, failing/broken test list with messages, slowest tests, tag/marker breakdown, retry count
+- **Software versions:** Python, OS, Java, Allure CLI, Chrome/Firefox, Node.js, Newman + htmlextra, pytest, pytest-xdist, pytest-html, pytest-rerunfailures, allure-pytest, pytest-bdd, Selenium, requests, jsonschema, python-dotenv, Faker — merged from every test job via `scripts/collect_versions.py`
+- **Environment:** Base/API URL, browser, headless mode, waits, timeouts, API retries, screenshot setting
+- **Trend table:** all runs inside the last 7 days with date/time, runtime, P/F/E/S counts, total, pass %, delta, previous pass %, Actions link and archived report link
+- **Retention note:** current cutoff timestamp and policy
+
+Each test job also writes richer version details into Allure's `environment.properties` (`Selenium`, `pytest-bdd`, `allure-pytest`, etc.), and `scripts/collect_versions.py` captures browser/Node/Newman versions in the job that executed them before `build-report` merges them into `public/allure/software.json`.
 
 ### Previous Run Reports with IDs (Inside Allure)
 
-Open the Allure report and click **Previous Runs** in the left sidebar (or go directly to `/allure/#previous-runs`). The panel lists the **last 7 pipeline runs** with:
+Open the Allure report and click **Previous Runs** in the left sidebar (or go directly to `/allure/#previous-runs`). The panel lists all runs from the **rolling last 7 days** with:
 
-- **Run #** (GitHub Actions run number) and **Actions run ID** (clickable link to the workflow run)
-- PASS/FAIL result, passed/total test counts (plus failed/broken/skipped), trigger and short commit SHA
-- Run timestamp and an **Open report** button that loads that run's complete archived Allure report
+- **Run #** (GitHub Actions run number), date/time and test runtime
+- **Actions run ID** (clickable link to the workflow run)
+- PASS/FAIL result, **pass %**, delta vs previous run, **previous run pass %**, and passed/total counts (plus failed/errors/skipped)
+- Build details (trigger, branch, commit SHA, actor) and a compact software-version summary (hover for all versions)
+- An **Open report** button that loads that run's complete archived Allure report, plus an Artifacts link
 
-Each run's full report is archived at `allure/archive/<run_number>/` and described by `allure/archive/runs.json`. The archive store is persisted in the Actions cache `allure-runs-<run_id>-<run_attempt>` and pruned to the newest 7 runs on every build (the cache keeps a copy of the archived reports, and `public/allure/archive/` is rebuilt from it before deploy). Archived reports receive the latest `docs/` helpers, so **Documentation** and **Previous Runs** keep working while browsing older reports.
+Each run's full report is archived at `allure/archive/<run_number>/` and described by `allure/archive/runs.json` (including date/time, runtime, counts, pass %, previous pass %, build details, software versions, environment, suites, failures, slowest tests, tag breakdown and links). The archive store is persisted in the Actions cache `allure-runs-<run_id>-<run_attempt>`; on every build `scripts/allure_archive.py` deletes stored runs (report folders + metadata JSON) whose run timestamp is older than the rolling 7-day cutoff, rebuilds `public/allure/archive/` from the kept runs, and writes the derived `previous_pass_percentage` / delta for every entry. Archived reports receive the latest `docs/` helpers, so **Run Summary**, **Previous Runs** and **Documentation** keep working while browsing older reports.
 
-**How to check prior Allure trends:** open Allure → **Trends** (the sidebar graph widgets such as *Trend* / *Duration* / *Categories*) or use the **Previous Runs** panel for the exact list — each trend point is labelled `Run #<number>` and matches the run table. Note this retains the **last 7 runs** (not 7 calendar days); nightly-only schedules cover 7 days, while multiple pushes per day will roll older runs out sooner.
+**How to check prior Allure trends:** open Allure → **Trends** (the sidebar graph widgets such as *Trend* / *Duration* / *Categories*), the **Run Summary** trend table, or the **Previous Runs** panel — each point is labelled `Run #<number>` and matches the run table. Records older than 7 days are deleted automatically from the Allure history cache, the archive store, `public/allure/archive/` and `runs.json`; the Reports Hub and email only show/trend runs inside that 7-day window.
 
 ### Email Report Notifications
 
@@ -261,10 +284,12 @@ Each run's full report is archived at `allure/archive/<run_number>/` and describ
 | Variable | `MAIL_SUBJECT_PREFIX` | — | Defaults to `[QA]` |
 | Variable | `PAGES_BASE_URL` | — | Defaults to the derived `https://<owner>.github.io/<repo>/` |
 
-> Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). The email attaches only a plain-text summary (`qa-summary-run-<N>.txt`) plus links to the Allure report, Reports Hub and workflow artifacts, because Gmail rejects zip archives containing the HTML/JS Allure report with `552 5.7.0 BlockedMessage`. If secrets are missing the job logs a warning instead of failing.
+> Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). The email attaches only a plain-text summary (`qa-summary-run-<N>.txt`) plus links to the Allure report, Run Summary, Previous Runs, Reports Hub and workflow artifacts, because Gmail rejects zip archives containing the HTML/JS Allure report with `552 5.7.0 BlockedMessage`. If secrets are missing the job logs a warning instead of failing.
+
+The email subject includes the outcome, pass percentage, previous-run pass percentage and run number. The HTML body and plain-text attachment include: run date/time (UTC), runtime, total/passed/failed/errors/skipped counts, pass percentage, previous-run pass percentage and delta, full build details (Run #, Actions run ID link, attempt, trigger, branch, commit, actor, timestamps), per-suite results, failing/broken tests with messages, slowest tests, tag/marker breakdown, retries, all collected software versions, test environment/configuration, and the rolling last-7-days trend table with per-run date/time, runtime, counts, pass %, previous pass % and Actions links. The retention cutoff and auto-deletion note is also shown.
 
 Preview the email locally without sending anything:
 
 ```bash
-python3 scripts/send_report_email.py --public-dir public --dry-run --preview-out qa_email_preview.html
+python3 scripts/send_report_email.py --public-dir public --dry-run --preview-out qa_email_preview.html --text-out qa_summary.txt
 ```

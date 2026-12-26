@@ -129,7 +129,7 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 760px;
+    min-width: 1180px;
   }
 
   th {
@@ -202,6 +202,13 @@
   .tests { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .tests small { display: block; color: var(--text-muted); font-size: 11px; }
 
+  .delta-ok { color: var(--ok); font-weight: 700; }
+  .delta-bad { color: var(--bad); font-weight: 700; }
+  .delta-flat { color: var(--text-muted); }
+
+  .stack { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+  .stack strong { color: var(--text); font-weight: 600; }
+
   .open-link {
     display: inline-block;
     padding: 6px 11px;
@@ -240,7 +247,7 @@
   <div class="head">
     <div>
       <h1>Previous Runs</h1>
-      <p class="subtitle">Last 7 pipeline runs with full Allure reports, run numbers and GitHub Actions run IDs.</p>
+      <p class="subtitle">Runs from the rolling last 7 days with full Allure reports, date/time, runtime, pass %, build details, software versions, run numbers and GitHub Actions run IDs. Records older than 7 days are deleted automatically.</p>
     </div>
     <a class="head-link" id="actionsLink" href="#" target="_blank" rel="noopener">Open GitHub Actions</a>
   </div>
@@ -287,13 +294,19 @@
         if (!value) return "—";
         var d = new Date(value);
         if (isNaN(d.getTime())) return String(value);
-        return d.toLocaleString(undefined, {
-          year: "numeric",
-          month: "short",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
+        try {
+          return d.toLocaleString(undefined, {
+            timeZone: "UTC",
+            year: "numeric",
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }) + " UTC";
+        } catch (_) {
+          return d.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+        }
       }
 
       function isPass(entry) {
@@ -308,10 +321,69 @@
         return stats.total != null ? stats.total : 0;
       }
 
+      function fmtDuration(ms) {
+        var n = Number(ms);
+        if (!isFinite(n) || n <= 0) return "0s";
+        var sec = Math.round(n / 1000);
+        var h = Math.floor(sec / 3600);
+        sec -= h * 3600;
+        var m = Math.floor(sec / 60);
+        sec -= m * 60;
+        if (h) return h + "h " + m + "m " + sec + "s";
+        if (m) return m + "m " + sec + "s";
+        return sec + "s";
+      }
+
+      function fmtPct(value) {
+        if (value === null || value === undefined || isNaN(Number(value))) return "—";
+        return Number(value).toFixed(1) + "%";
+      }
+
+      function passPctOf(entry) {
+        if (!entry) return null;
+        if (entry.pass_percentage !== null && entry.pass_percentage !== undefined) {
+          return Number(entry.pass_percentage);
+        }
+        var stats = entry.statistic || {};
+        var total = Number(stats.total || 0);
+        if (total <= 0) return null;
+        return Math.round((Number(stats.passed || 0) * 1000) / total) / 10;
+      }
+
+      function deltaHtml(value) {
+        if (value === null || value === undefined || isNaN(Number(value))) return '<span class="delta-flat">—</span>';
+        var n = Number(value);
+        if (n === 0) return '<span class="delta-flat">0.0 pp</span>';
+        var cls = n > 0 ? "delta-ok" : "delta-bad";
+        return '<span class="' + cls + '">' + (n > 0 ? "▲ +" : "▼ ") + n.toFixed(1) + " pp</span>";
+      }
+
+      function compactStack(entry) {
+        var versions = entry.software_versions || {};
+        var keys = Object.keys(versions);
+        if (!keys.length) return '<span class="muted">—</span>';
+        var preferred = ["Chrome", "Firefox", "Python", "Selenium", "pytest", "Node.js", "Newman", "Allure CLI"];
+        var picked = [];
+        preferred.forEach(function (key) {
+          if (versions[key] && picked.length < 5) picked.push([key, versions[key]]);
+        });
+        if (!picked.length) {
+          keys.slice(0, 5).forEach(function (key) { picked.push([key, versions[key]]); });
+        }
+        var fullTitle = keys.map(function (k) { return k + ": " + versions[k]; }).join("\n");
+        return '<div class="stack" title="' + esc(fullTitle) + '">' +
+          picked.map(function (pair) {
+            var value = String(pair[1]);
+            if (value.length > 28) value = value.slice(0, 27) + "…";
+            return "<span><strong>" + esc(pair[0]) + "</strong> " + esc(value) + "</span>";
+          }).join("") + "</div>";
+      }
+
       function render(data) {
         var runs = Array.isArray(data.runs) ? data.runs : [];
         var summary = document.getElementById("summary");
         var content = document.getElementById("content");
+        var retentionDays = data.retention_days || data.keep || 7;
 
         if (data.actions_url) {
           var actionsLink = document.getElementById("actionsLink");
@@ -321,27 +393,45 @@
 
         if (!runs.length) {
           content.innerHTML =
-            '<div class="empty"><strong>No archived reports yet</strong>' +
-            "Archived reports are published on the next main-branch pipeline run. " +
+            '<div class="empty"><strong>No archived reports in the last ' + esc(retentionDays) + ' days yet</strong>' +
+            "Archived reports are published on the next main-branch pipeline run and older reports are deleted automatically. " +
             "Run history is available under the Allure <em>Trends</em> widget in the meantime.</div>";
           return;
         }
 
-        summary.innerHTML =
-          '<span class="chip">Showing ' + esc(runs.length) + " of last " + esc(data.keep || 7) + " runs</span>" +
-          '<span class="chip">Latest: Run #' + esc(data.current_run_number) + "</span>";
+        var latest = runs[0];
+        var latestPct = passPctOf(latest);
+        var latestPrev = latest.previous_pass_percentage;
+        if (latestPrev === null || latestPrev === undefined) {
+          latestPrev = passPctOf(runs[1]);
+        }
 
-        var rows = runs.map(function (entry) {
+        summary.innerHTML =
+          '<span class="chip">Showing ' + esc(runs.length) + " run(s) from last " + esc(retentionDays) + " days</span>" +
+          '<span class="chip">Latest: Run #' + esc(data.current_run_number) + " · " + esc(fmtPct(latestPct)) + "</span>" +
+          '<span class="chip">Previous run: ' + esc(latestPrev != null ? fmtPct(latestPrev) : "—") + "</span>" +
+          (data.cutoff_at ? '<span class="chip">Cutoff: ' + esc(formatDate(data.cutoff_at)) + "</span>" : "");
+
+        var rows = runs.map(function (entry, idx) {
           var stats = entry.statistic || {};
           var total = totalOf(entry);
           var passed = stats.passed || 0;
           var failed = stats.failed || 0;
-          var broken = stats.broken || 0;
+          var broken = stats.broken != null ? stats.broken : (stats.errors || 0);
           var skipped = stats.skipped || 0;
           var pass = isPass(entry);
           var runNumber = String(entry.run_number);
           var isLatest = String(entry.run_number) === String(data.current_run_number);
           var isViewing = viewing && viewing === runNumber;
+          var runtimeMs = entry.runtime_ms != null ? entry.runtime_ms : entry.duration_ms;
+          var passPct = passPctOf(entry);
+          var prevEntry = runs[idx + 1] || null;
+          var prevPct = entry.previous_pass_percentage;
+          if (prevPct === null || prevPct === undefined) prevPct = passPctOf(prevEntry);
+          var delta = entry.pass_percentage_delta;
+          if (delta === null || delta === undefined) {
+            delta = passPct != null && prevPct != null ? Math.round((passPct - prevPct) * 10) / 10 : null;
+          }
 
           var badge = pass
             ? '<span class="badge badge-pass">PASS</span>'
@@ -362,33 +452,50 @@
 
           var extra = [];
           if (failed) extra.push(failed + " failed");
-          if (broken) extra.push(broken + " broken");
+          if (broken) extra.push(broken + " error" + (broken === 1 ? "" : "s"));
           if (skipped) extra.push(skipped + " skipped");
           var testsHtml =
             '<span class="tests">' + esc(passed) + " / " + esc(total) + " passed" +
             (extra.length ? "<small>" + esc(extra.join(" · ")) + "</small>" : "") +
             "</span>";
 
+          var resultHtml =
+            '<div class="run-cell">' + badge +
+            '<span class="run-meta"><strong>' + esc(fmtPct(passPct)) + "</strong> pass rate " + deltaHtml(delta) + "</span>" +
+            '<span class="run-meta">Prev run: ' + esc(prevPct != null ? fmtPct(prevPct) : "—") + "</span></div>";
+
           var trigger = entry.event || "—";
-          var commit = entry.sha ? " (" + entry.sha + ")" : "";
+          var branch = entry.branch ? " · " + entry.branch : "";
+          var commit = entry.sha ? " · " + entry.sha : "";
+          var actor = entry.actor ? " · " + entry.actor : "";
+          var buildHtml = '<span class="muted" style="white-space:normal;">' + esc(trigger + branch + commit) +
+            '<br><small>' + esc(actor.replace(/^ · /, "")) + "</small></span>";
+
           var reportHref = base + (entry.archive_path || ("archive/" + runNumber + "/index.html"));
+          var reportLink = '<a class="open-link" href="' + esc(reportHref) + '" target="_top">Open report</a>';
+          if (entry.run_url) {
+            reportLink += '<div style="margin-top:5px;font-size:11px;"><a class="id-link" href="' +
+              esc(entry.run_url + "#artifacts") + '" target="_blank" rel="noopener">Artifacts</a></div>';
+          }
 
           return (
             "<tr>" +
               '<td><div class="run-cell"><span class="run-number">Run #' + esc(runNumber) + "</span>" +
-                '<span class="run-meta">' + esc(formatDate(entry.run_started_at || entry.archived_at)) + "</span></div></td>" +
+                '<span class="run-meta">' + esc(formatDate(entry.run_started_at || entry.archived_at)) + "</span>" +
+                '<span class="run-meta">Runtime: ' + esc(fmtDuration(runtimeMs)) + "</span></div></td>" +
               "<td>" + idHtml + "</td>" +
-              "<td>" + badge + "</td>" +
+              "<td>" + resultHtml + "</td>" +
               "<td>" + testsHtml + "</td>" +
-              '<td><span class="muted">' + esc(trigger + commit) + "</span></td>" +
-              '<td><a class="open-link" href="' + esc(reportHref) + '" target="_top">Open report</a></td>' +
+              "<td>" + buildHtml + "</td>" +
+              "<td>" + compactStack(entry) + "</td>" +
+              "<td>" + reportLink + "</td>" +
             "</tr>"
           );
         }).join("");
 
         content.innerHTML =
           '<div class="table-wrap"><table><thead><tr>' +
-          "<th>Run</th><th>Actions run ID</th><th>Result</th><th>Tests</th><th>Trigger</th><th>Report</th>" +
+          "<th>Run</th><th>Actions run ID</th><th>Result</th><th>Tests</th><th>Build</th><th>Software</th><th>Report</th>" +
           "</tr></thead><tbody>" + rows + "</tbody></table></div>";
       }
 

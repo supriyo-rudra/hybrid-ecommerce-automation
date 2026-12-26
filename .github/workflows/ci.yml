@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Collect software versions (API)
+        run: python3 scripts/collect_versions.py --output reports/versions-api.json
+
       - name: Check target reachability
         id: preflight
         run: |
@@ -77,6 +80,7 @@ jobs:
           path: |
             reports/allure-results-api
             reports/pytest_api_report.html
+            reports/versions-api.json
 
   newman-api:
     name: API Tests (Postman / Newman)
@@ -110,6 +114,10 @@ jobs:
       - name: Install Newman & htmlextra reporter
         if: steps.preflight.outputs.blocked != 'true'
         run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Collect software versions (Newman)
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --node --newman --output reports/newman/versions-newman.json
 
       - name: Run Postman collection via Newman
         if: steps.preflight.outputs.blocked != 'true'
@@ -170,6 +178,10 @@ jobs:
         if: matrix.browser == 'firefox' && steps.preflight.outputs.blocked != 'true'
         uses: browser-actions/setup-firefox@v1
 
+      - name: Collect software versions (UI ${{ matrix.browser }})
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --browser ${{ matrix.browser }} --output reports/versions-ui-${{ matrix.browser }}.json
+
       - name: Run Pytest UI / E2E suite
         if: steps.preflight.outputs.blocked != 'true'
         run: |
@@ -191,6 +203,7 @@ jobs:
             reports/allure-results-${{ matrix.browser }}
             reports/pytest_ui_${{ matrix.browser }}.html
             reports/screenshots
+            reports/versions-ui-${{ matrix.browser }}.json
 
   bdd-pytest:
     name: BDD Scenarios (pytest-bdd · chrome)
@@ -231,6 +244,10 @@ jobs:
         if: steps.preflight.outputs.blocked != 'true'
         uses: browser-actions/setup-chrome@v1
 
+      - name: Collect software versions (BDD)
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --browser chrome --output reports/versions-bdd.json
+
       - name: Run pytest-bdd scenarios
         if: steps.preflight.outputs.blocked != 'true'
         run: |
@@ -252,6 +269,7 @@ jobs:
             reports/allure-results-bdd
             reports/pytest_bdd_chrome.html
             reports/screenshots
+            reports/versions-bdd.json
 
   build-report:
     name: Build QA & Allure Report
@@ -262,7 +280,7 @@ jobs:
       - name: Checkout repository (for docs/ and scripts/)
         uses: actions/checkout@v4
 
-      - name: Restore Allure history (last 7 runs)
+      - name: Restore Allure history (last 7 days)
         id: restore-history
         uses: actions/cache/restore@v4
         with:
@@ -271,7 +289,7 @@ jobs:
           restore-keys: |
             allure-history-
 
-      - name: Restore archived Allure reports (last 7 runs)
+      - name: Restore archived Allure reports (last 7 days)
         uses: actions/cache/restore@v4
         with:
           path: allure-runs
@@ -296,6 +314,7 @@ jobs:
           if [ -d artifacts ]; then
             find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2>/dev/null || true' _ {} \;
             cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
+            rm -f public/versions-*.json
             cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
             cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
             cp artifacts/bdd-pytest-reports/*.html public/ 2>/dev/null || true
@@ -344,12 +363,23 @@ jobs:
             echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
           fi
 
-      - name: Trim Allure history to last 7 runs & persist for next run
+      - name: Collect & merge software versions (build + test jobs)
+        if: steps.generate.outputs.generated == 'true'
+        env:
+          ALLURE_VERSION: "2.46.2"
+        run: |
+          python3 scripts/collect_versions.py \
+            --allure-version "${ALLURE_VERSION}" \
+            --merge-dir artifacts \
+            --output public/allure/software.json
+
+      - name: Trim Allure history to last 7 days & persist for next run
         if: steps.generate.outputs.generated == 'true'
         run: |
           python3 scripts/allure_history.py \
             --history-dir public/allure/history \
-            --keep 7 \
+            --retention-days 7 \
+            --metadata-in allure-results/history/run-metadata.json \
             --save-to allure-history
 
       - name: Embed Project Documentation into Allure sidebar & Pages
@@ -376,13 +406,25 @@ jobs:
           PY
           fi
 
-      - name: Archive previous Allure reports (last 7 runs with IDs)
+      - name: Build enriched QA run summary (date/time, runtime, pass %, versions)
+        if: steps.generate.outputs.generated == 'true'
+        run: |
+          python3 scripts/build_run_summary.py \
+            --report-dir public/allure \
+            --results-dir allure-results \
+            --store-dir allure-runs \
+            --software-file public/allure/software.json \
+            --retention-days 7 \
+            --output public/allure/run-summary.json
+
+      - name: Archive Allure reports (last 7 days with enriched metadata)
         if: steps.generate.outputs.generated == 'true'
         run: |
           python3 scripts/allure_archive.py \
             --report-dir public/allure \
             --store-dir allure-runs \
-            --keep 7
+            --retention-days 7 \
+            --summary-file public/allure/run-summary.json
 
       - name: Build GitHub Pages index page
         run: |
@@ -401,15 +443,30 @@ jobs:
               a { display: block; padding: 14px 16px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: #0f766e; font-weight: 600; }
               a:hover { border-color: #0f766e; background: #f0fdfa; }
               .skipped { display: block; padding: 12px 16px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; color: #92400e; font-weight: 500; }
+              .run-summary { margin: 18px 0; padding: 16px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; }
+              .run-summary h2 { margin: 0 0 8px; font-size: 16px; }
+              .run-summary .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+              .run-summary .cell { padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+              .run-summary .k { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; font-weight: 700; }
+              .run-summary .v { font-size: 17px; font-weight: 700; }
+              .run-summary .ok { color: #15803d; } .run-summary .bad { color: #b91c1c; }
+              .run-summary .meta { margin-top: 8px; font-size: 12px; color: #64748b; }
+              .hidden { display: none; }
             </style>
           </head>
           <body>
             <h1>Hybrid E-Commerce Automation Reports</h1>
             <p>Latest reports published from GitHub Actions for <strong>supriyo-rudra/hybrid-ecommerce-automation</strong>.</p>
+            <section class="run-summary hidden" id="runSummary">
+              <h2 id="rsTitle">Latest Run Summary</h2>
+              <div class="grid" id="rsGrid"></div>
+              <div class="meta" id="rsMeta"></div>
+            </section>
             <ul>
           EOF
-          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + BDD + Sidebar Docs)</a></li>' >> public/index.html || true
-          [ -f public/allure/archive/runs.json ] && echo '<li><a href="./allure/#previous-runs">Previous Runs (Last 7 Archived Reports + Run IDs)</a></li>' >> public/index.html || true
+          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + BDD + Run Summary + Previous Runs + Docs)</a></li>' >> public/index.html || true
+          [ -f public/allure/run-summary.json ] && echo '<li><a href="./allure/#run-summary">Run Summary (Date/Time, Runtime, Pass %, Build Details &amp; Software Versions)</a></li>' >> public/index.html || true
+          [ -f public/allure/archive/runs.json ] && echo '<li><a href="./allure/#previous-runs">Previous Runs (Last 7 Days Archived Reports + Run IDs)</a></li>' >> public/index.html || true
           [ -f public/allure/docs/index.html ] && echo '<li><a href="./allure/#documentation">Project Documentation (Inside Allure Sidebar)</a></li>' >> public/index.html || true
           [ -f public/docs/index.html ] && echo '<li><a href="./docs/">Project Documentation (Standalone Page)</a></li>' >> public/index.html || true
           add_report() {
@@ -426,6 +483,58 @@ jobs:
           add_report "newman_report.html" "Postman / Newman HTML Report"
           cat >> public/index.html <<'EOF'
             </ul>
+            <script>
+              (function () {
+                fetch("./allure/run-summary.json", { cache: "no-store" }).then(function (r) {
+                  if (!r.ok) throw new Error("HTTP " + r.status);
+                  return r.json();
+                }).then(function (data) {
+                  var run = data.current_run || {};
+                  var stats = run.statistic || {};
+                  var wrap = document.getElementById("runSummary");
+                  var grid = document.getElementById("rsGrid");
+                  var title = document.getElementById("rsTitle");
+                  var meta = document.getElementById("rsMeta");
+                  if (!run || !stats.total && !run.run_number) return;
+                  function esc(v) {
+                    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+                      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+                    });
+                  }
+                  function dur(ms) {
+                    var n = Number(ms || 0);
+                    if (!isFinite(n) || n <= 0) return "0s";
+                    var s = Math.round(n / 1000), h = Math.floor(s / 3600); s -= h * 3600;
+                    var m = Math.floor(s / 60); s -= m * 60;
+                    return h ? h + "h " + m + "m " + s + "s" : (m ? m + "m " + s + "s" : s + "s");
+                  }
+                  function pct(v) { return v == null ? "—" : Number(v).toFixed(1) + "%"; }
+                  title.textContent = "Run #" + run.run_number + " — " + String(run.status || "").toUpperCase() + " — " + pct(run.pass_percentage) + " pass rate";
+                  var ok = Number(stats.failed || 0) + Number(stats.errors || stats.broken || 0) === 0 && Number(stats.total || 0) > 0;
+                  var cells = [
+                    ["Status", ok ? "PASS" : "FAIL", ok ? "ok" : "bad"],
+                    ["Pass %", pct(run.pass_percentage), ok ? "ok" : "bad"],
+                    ["Previous Run", pct(run.previous_pass_percentage), ""],
+                    ["Passed", stats.passed || 0, "ok"],
+                    ["Failed", stats.failed || 0, Number(stats.failed || 0) ? "bad" : ""],
+                    ["Errors", stats.errors != null ? stats.errors : (stats.broken || 0), ""],
+                    ["Skipped", stats.skipped || 0, ""],
+                    ["Runtime", dur(run.runtime_ms), ""]
+                  ];
+                  grid.innerHTML = cells.map(function (c) {
+                    return '<div class="cell"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + "</div></div>";
+                  }).join("");
+                  meta.textContent = [
+                    run.run_started_at ? "Started " + run.run_started_at : "",
+                    run.event ? "trigger " + run.event : "",
+                    run.branch ? "branch " + run.branch : "",
+                    run.run_id ? "Actions run ID " + run.run_id : "",
+                    data.retention_days ? "retention: last " + data.retention_days + " days" : ""
+                  ].filter(Boolean).join(" · ");
+                  wrap.classList.remove("hidden");
+                }).catch(function () { /* summary card is optional */ });
+              })();
+            </script>
           </body>
           </html>
           EOF
@@ -437,7 +546,7 @@ jobs:
           path: public
           overwrite: true
 
-      - name: Save Allure history cache (last 7 runs)
+      - name: Save Allure history cache (last 7 days)
         if: steps.generate.outputs.generated == 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
@@ -445,7 +554,7 @@ jobs:
           path: allure-history
           key: allure-history-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Save archived Allure reports cache (last 7 runs)
+      - name: Save archived Allure reports cache (last 7 days)
         if: steps.generate.outputs.generated == 'true'
         continue-on-error: true
         uses: actions/cache/save@v4

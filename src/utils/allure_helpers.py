@@ -397,6 +397,15 @@ def attach_step_screenshot(
         logger.warning("Could not attach step screenshot '%s': %s", name, exc)
 
 
+def _installed_version(distribution: str) -> str | None:
+    try:
+        from importlib import metadata
+
+        return metadata.version(distribution)
+    except Exception:  # noqa: BLE001 - optional metadata
+        return None
+
+
 def write_allure_environment(config: pytest.Config) -> None:
     """Write environment.properties into --alluredir once per controller session."""
     if hasattr(config, "workerinput"):
@@ -422,5 +431,20 @@ def write_allure_environment(config: pytest.Config) -> None:
         f"OS={platform.system()} {platform.release()}",
         f"Executable={sys.executable}",
     ]
+    for label, distribution in (
+        ("Selenium", "selenium"),
+        ("pytest-bdd", "pytest-bdd"),
+        ("allure-pytest", "allure-pytest"),
+        ("pytest-xdist", "pytest-xdist"),
+        ("pytest-html", "pytest-html"),
+        ("pytest-rerunfailures", "pytest-rerunfailures"),
+        ("requests", "requests"),
+        ("jsonschema", "jsonschema"),
+        ("python-dotenv", "python-dotenv"),
+        ("Faker", "Faker"),
+    ):
+        version = _installed_version(distribution)
+        if version:
+            lines.append(f"{label}={version}")
     env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     logger.info("Wrote Allure environment properties: %s", env_file)

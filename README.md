@@ -226,7 +226,7 @@ Jobs executed:
 
 Every report build seeds `allure-results/history/` from the previous report's history and after generation caps every history file to the **last 7 runs**:
 
-- `history-trend.json`, `duration-trend.json`, `categories-trend.json`, `retry-trend.json` — newest-first run summaries shown in the Allure **Trends** graphs and sidebar
+- `history-trend.json`, `duration-trend.json`, `categories-trend.json`, `retry-trend.json` — newest-first run summaries, capped in **both** `allure/history/` (carry-over data for the next run) and `allure/widgets/` (what the rendered trend charts load)
 - `history.json` — per-test status history (each test keeps at most its last 7 results)
 
 The trimmed history is stored in the GitHub Actions cache (`allure-history-<run_id>-<run_attempt>`) and restored on the next run; `allure-results/executor.json` labels each trend point with its **Run #** and GitHub Actions link. The cache is refreshed by every push and nightly run (GitHub evicts caches unused for 7 days), and history starts fresh if the cache is ever evicted.

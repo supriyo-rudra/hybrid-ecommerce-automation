@@ -8,6 +8,10 @@ Allure stores cross-run data inside ``<allure-report>/history``:
 * ``history.json`` -- mapping of test id -> ``{statistic, items}`` where
   ``items`` is also ordered newest-first.
 
+Allure writes the current run into both ``<report>/history/`` (carry-over data
+for the next generation) and ``<report>/widgets/`` (data rendered by the HTML
+report's trend charts), so this script caps both locations.
+
 To carry history into a new report, copy a previous ``history`` directory to
 ``<allure-results>/history`` *before* running ``allure generate``.  After
 generation, run this script to cap every history file to the last N runs and
@@ -76,20 +80,27 @@ def trim_history_file(path: Path, keep: int) -> tuple[int, int]:
 
 
 def trim_history(history_dir: Path, keep: int) -> dict[str, str]:
-    """Trim all Allure history files in ``history_dir`` in place."""
+    """Trim Allure history files in place.
+
+    Caps the carry-over files in ``history_dir`` and the report's rendered trend
+    widgets in the sibling ``widgets`` directory (Allure writes the current run
+    into both locations, newest first).
+    """
     if not history_dir.is_dir():
         raise FileNotFoundError(f"Allure history directory not found: {history_dir}")
     if keep < 1:
         raise ValueError("--keep must be >= 1")
 
     summary: dict[str, str] = {}
+    widgets_dir = history_dir.parent / "widgets"
 
     for name in TREND_FILES:
-        path = history_dir / name
-        if not path.is_file():
-            continue
-        before, after = trim_trend_file(path, keep)
-        summary[name] = f"{before} -> {after} run(s)"
+        for label, directory in (("history", history_dir), ("widgets", widgets_dir)):
+            path = directory / name
+            if not path.is_file():
+                continue
+            before, after = trim_trend_file(path, keep)
+            summary[f"{label}/{name}"] = f"{before} -> {after} run(s)"
 
     history_file = history_dir / "history.json"
     if history_file.is_file():

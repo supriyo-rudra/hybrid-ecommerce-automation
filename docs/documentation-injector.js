@@ -1,7 +1,8 @@
 /*
- * Injects a native-styled "Documentation" tab into the Allure 2.46.2 sidebar.
- * Opens ./docs/index.html inside .app__content while keeping Allure's sidebar
- * and navigation fully interactive. Supports direct linking via #documentation.
+ * Lightweight "Documentation" tab injector for Allure 2.46.2.
+ * - Zero feedback loops (only checks when sidebar DOM is missing, never observes subtree attributes)
+ * - Lazy-creates the iframe only when the user opens Documentation (zero startup overhead)
+ * - Syncs dark/light theme only when the theme value actually changes
  */
 (function () {
   "use strict";
@@ -13,38 +14,44 @@
   const DOCS_URL = "./docs/index.html";
 
   let docsOpen = false;
+  let lastTheme = null;
+  let scheduled = false;
+  let themeBound = false;
 
   function detectTheme() {
     const content = document.querySelector(".app__content") || document.body;
-    const bg = getComputedStyle(content).backgroundColor || "";
+    const bg = content ? getComputedStyle(content).backgroundColor || "" : "";
     const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
     if (!m) return "light";
-    const r = parseInt(m[1], 10);
-    const g = parseInt(m[2], 10);
-    const b = parseInt(m[3], 10);
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance < 0.5 ? "dark" : "light";
+    const lum = (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255;
+    return lum < 0.5 ? "dark" : "light";
   }
 
-  function syncThemeToFrame(frame) {
+  function syncThemeToFrame(force) {
+    const frame = document.getElementById(FRAME_ID);
     if (!frame || !frame.contentWindow) return;
     const theme = detectTheme();
+    if (!force && theme === lastTheme) return;
+    lastTheme = theme;
+    frame.style.background = theme === "dark" ? "#0b1120" : "#ffffff";
     try {
       frame.contentWindow.postMessage({ type: "allure-docs-theme", theme }, "*");
     } catch (_) {
-      /* ignore cross-origin issues if opened from file:// */
+      /* ignore */
     }
   }
 
-  function ensureFrame() {
+  function getOrCreateFrame() {
     const host = document.querySelector(".app__content");
     if (!host) return null;
 
     let frame = document.getElementById(FRAME_ID);
     if (!frame) {
+      const theme = detectTheme();
+      lastTheme = theme;
       frame = document.createElement("iframe");
       frame.id = FRAME_ID;
-      frame.src = DOCS_URL + "?theme=" + encodeURIComponent(detectTheme());
+      frame.src = DOCS_URL + "?theme=" + encodeURIComponent(theme);
       frame.title = "Project Documentation";
       frame.setAttribute("frameborder", "0");
       Object.assign(frame.style, {
@@ -54,11 +61,11 @@
         height: "100%",
         border: "0",
         zIndex: "30",
-        background: detectTheme() === "dark" ? "#0b1120" : "#ffffff",
+        background: theme === "dark" ? "#0b1120" : "#ffffff",
         display: "none",
       });
       frame.addEventListener("load", function () {
-        syncThemeToFrame(frame);
+        syncThemeToFrame(true);
       });
       host.appendChild(frame);
     }
@@ -67,9 +74,8 @@
 
   function setActiveVisual(active) {
     const menu = document.querySelector("ul.side-nav__menu");
-    if (!menu) return;
     const docsLink = document.getElementById(LINK_ID);
-    if (!docsLink) return;
+    if (!menu || !docsLink) return;
 
     if (active) {
       menu.querySelectorAll("a.side-nav__link").forEach(function (el) {
@@ -78,11 +84,15 @@
           el.classList.remove("side-nav__link_active");
         }
       });
-      docsLink.classList.add("side-nav__link_active");
-      docsLink.setAttribute("aria-current", "page");
+      if (!docsLink.classList.contains("side-nav__link_active")) {
+        docsLink.classList.add("side-nav__link_active");
+        docsLink.setAttribute("aria-current", "page");
+      }
     } else {
-      docsLink.classList.remove("side-nav__link_active");
-      docsLink.removeAttribute("aria-current");
+      if (docsLink.classList.contains("side-nav__link_active")) {
+        docsLink.classList.remove("side-nav__link_active");
+        docsLink.removeAttribute("aria-current");
+      }
       menu.querySelectorAll("a.side-nav__link[data-docs-prev-active='1']").forEach(function (el) {
         el.classList.add("side-nav__link_active");
         delete el.dataset.docsPrevActive;
@@ -91,12 +101,13 @@
   }
 
   function openDocs(updateHash) {
-    const frame = ensureFrame();
+    const frame = getOrCreateFrame();
     if (!frame) return;
     docsOpen = true;
-    frame.style.display = "block";
-    frame.style.background = detectTheme() === "dark" ? "#0b1120" : "#ffffff";
-    syncThemeToFrame(frame);
+    if (frame.style.display !== "block") {
+      frame.style.display = "block";
+    }
+    syncThemeToFrame(false);
     setActiveVisual(true);
     if (updateHash && window.location.hash !== HASH) {
       history.pushState({ docs: true }, "", HASH);
@@ -105,7 +116,7 @@
 
   function closeDocs() {
     const frame = document.getElementById(FRAME_ID);
-    if (frame) {
+    if (frame && frame.style.display !== "none") {
       frame.style.display = "none";
     }
     if (docsOpen) {
@@ -158,7 +169,22 @@
     return li;
   }
 
-  function injectNav() {
+  function bindThemeButton() {
+    if (themeBound) return;
+    const btn = document.querySelector(".side-nav__theme");
+    if (!btn) return;
+    themeBound = true;
+    btn.addEventListener("click", function () {
+      // Wait one frame for Allure to apply the new theme CSS
+      requestAnimationFrame(function () {
+        setTimeout(function () {
+          syncThemeToFrame(false);
+        }, 50);
+      });
+    });
+  }
+
+  function ensureInjected() {
     const menu = document.querySelector("ul.side-nav__menu");
     if (!menu) return false;
 
@@ -166,21 +192,32 @@
       menu.appendChild(buildDocsNavItem());
     }
 
-    // Close docs when user clicks any native Allure sidebar item
-    menu.querySelectorAll("a.side-nav__link").forEach(function (el) {
-      if (el.id === LINK_ID || el.dataset.docsCloseBound === "1") return;
-      el.dataset.docsCloseBound = "1";
-      el.addEventListener("click", function () {
-        closeDocs();
+    // Event delegation: single listener handles closing docs on any native Allure link click
+    if (menu.dataset.docsDelegated !== "1") {
+      menu.dataset.docsDelegated = "1";
+      menu.addEventListener("click", function (ev) {
+        const link = ev.target && ev.target.closest ? ev.target.closest("a.side-nav__link") : null;
+        if (link && link.id !== LINK_ID && docsOpen) {
+          closeDocs();
+        }
       });
-    });
+    }
 
-    if (window.location.hash === HASH) {
+    bindThemeButton();
+
+    if (window.location.hash === HASH && !docsOpen) {
       openDocs(false);
-    } else if (docsOpen) {
-      setActiveVisual(true);
     }
     return true;
+  }
+
+  function scheduleCheck() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(function () {
+      scheduled = false;
+      ensureInjected();
+    });
   }
 
   window.addEventListener("hashchange", function () {
@@ -191,27 +228,34 @@
     }
   });
 
-  // Watch for Allure SPA re-renders and theme changes
-  const observer = new MutationObserver(function () {
-    injectNav();
-    const frame = document.getElementById(FRAME_ID);
-    if (frame && docsOpen) {
-      syncThemeToFrame(frame);
+  // Watch ONLY for structural sidebar mounts (no attribute observation -> zero loops!)
+  const navObserver = new MutationObserver(function () {
+    if (!document.getElementById(ITEM_ID)) {
+      scheduleCheck();
+    }
+  });
+
+  // Watch root theme attribute directly (no subtree!) so dark/light toggles stay synced
+  const themeObserver = new MutationObserver(function () {
+    if (docsOpen) {
+      syncThemeToFrame(false);
     }
   });
 
   function start() {
-    injectNav();
-    observer.observe(document.documentElement, {
-      childList: true,
-      subtree: true,
+    ensureInjected();
+    const target = document.getElementById("content") || document.body;
+    if (target) {
+      navObserver.observe(target, { childList: true, subtree: true });
+    }
+    themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class", "data-theme"],
     });
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
+    document.addEventListener("DOMContentLoaded", start, { once: true });
   } else {
     start();
   }

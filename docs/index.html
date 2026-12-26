@@ -1344,18 +1344,25 @@ docker compose run --rm newman</code></pre>
     }
 
     window.addEventListener("message", function (ev) {
-      if (ev.data && ev.data.type === "allure-docs-theme" && (ev.data.theme === "dark" || ev.data.theme === "light")) {
-        html.setAttribute("data-theme", ev.data.theme);
+      if (ev.data && ev.data.type === "allure-docs-theme") {
+        const next = ev.data.theme;
+        if ((next === "dark" || next === "light") && html.getAttribute("data-theme") !== next) {
+          html.setAttribute("data-theme", next);
+        }
       }
     });
 
-    // Highlight active section in TOC on scroll
+    // Highlight active section in TOC on scroll (throttled via rAF)
     const links = Array.from(document.querySelectorAll("#tocNav a"));
     const sections = links
       .map(function (a) { return document.querySelector(a.getAttribute("href")); })
       .filter(Boolean);
 
+    let scrollScheduled = false;
+    let lastActiveId = null;
+
     function updateActive() {
+      scrollScheduled = false;
       let current = sections[0];
       const offset = 90;
       for (const sec of sections) {
@@ -1363,13 +1370,19 @@ docker compose run --rm newman</code></pre>
           current = sec;
         }
       }
+      const nextId = current ? current.id : null;
+      if (nextId === lastActiveId) return;
+      lastActiveId = nextId;
       links.forEach(function (a) {
-        const match = current && a.getAttribute("href") === "#" + current.id;
-        a.classList.toggle("active", !!match);
+        a.classList.toggle("active", nextId !== null && a.getAttribute("href") === "#" + nextId);
       });
     }
 
-    window.addEventListener("scroll", updateActive, { passive: true });
+    window.addEventListener("scroll", function () {
+      if (scrollScheduled) return;
+      scrollScheduled = true;
+      requestAnimationFrame(updateActive);
+    }, { passive: true });
     updateActive();
   })();
 </script>

@@ -181,8 +181,11 @@ jobs:
   publish-report:
     name: Build & Publish Allure Report
     needs: [api-pytest, ui-pytest, newman-api]
-    if: always() && github.event_name != 'pull_request'
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Download all artifacts
         continue-on-error: true
@@ -219,29 +222,54 @@ jobs:
             echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
           fi
 
+      - name: Build GitHub Pages index page
+        run: |
+          cat > public/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>Hybrid E-Commerce QA Reports</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 48px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
+              h1 { margin-bottom: 6px; }
+              p { color: #475569; }
+              ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+              a { display: block; padding: 14px 16px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: #0f766e; font-weight: 600; }
+              a:hover { border-color: #0f766e; background: #f0fdfa; }
+            </style>
+          </head>
+          <body>
+            <h1>Hybrid E-Commerce Automation Reports</h1>
+            <p>Latest reports published from GitHub Actions for <strong>supriyo-rudra/hybrid-ecommerce-automation</strong>.</p>
+            <ul>
+          EOF
+          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI)</a></li>' >> public/index.html || true
+          [ -f public/pytest_api_report.html ] && echo '<li><a href="./pytest_api_report.html">Pytest API HTML Report</a></li>' >> public/index.html || true
+          [ -f public/pytest_ui_chrome.html ] && echo '<li><a href="./pytest_ui_chrome.html">Pytest UI &amp; E2E Report (Chrome)</a></li>' >> public/index.html || true
+          [ -f public/pytest_ui_firefox.html ] && echo '<li><a href="./pytest_ui_firefox.html">Pytest UI &amp; E2E Report (Firefox)</a></li>' >> public/index.html || true
+          [ -f public/newman_report.html ] && echo '<li><a href="./newman_report.html">Postman / Newman HTML Report</a></li>' >> public/index.html || true
+          cat >> public/index.html <<'EOF'
+            </ul>
+          </body>
+          </html>
+          EOF
+
       - name: Upload combined QA report artifact
         uses: actions/upload-artifact@v4
         with:
           name: combined-qa-report
           path: public
 
-      - name: Check if GitHub Pages is enabled
-        id: pages
-        continue-on-error: true
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Upload GitHub Pages artifact
-        if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: public
 
       - name: Deploy to GitHub Pages
-        if: steps.pages.outcome == 'success'
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Notice when Pages is not enabled
-        if: steps.pages.outcome != 'success'
-        run: |
-          echo "::notice title=GitHub Pages not enabled::Combined Allure/HTML/Newman reports were built and uploaded as the 'combined-qa-report' artifact. Enable Settings -> Pages -> Source: GitHub Actions to publish them live."

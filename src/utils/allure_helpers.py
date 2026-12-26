@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import platform
@@ -11,10 +12,13 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import allure
 import pytest
 from selenium.webdriver.remote.webdriver import WebDriver
+
+_LAST_PNG_HASH: WeakKeyDictionary[WebDriver, str] = WeakKeyDictionary()
 
 from config.settings import PROJECT_ROOT, settings
 
@@ -336,6 +340,13 @@ def capture_screenshot(
 
     try:
         png_bytes = driver.get_screenshot_as_png()
+        digest = hashlib.sha256(png_bytes).hexdigest()
+
+        if label == "PASS" and _LAST_PNG_HASH.get(driver) == digest:
+            logger.debug("Skipping duplicate PASS screenshot (already attached as latest step)")
+            return None
+
+        _LAST_PNG_HASH[driver] = digest
         screenshot_path.write_bytes(png_bytes)
         logger.info("Saved %s screenshot: %s (%d KB)", label, screenshot_path, len(png_bytes) // 1024)
 
@@ -356,6 +367,34 @@ def capture_screenshot(
     except Exception as exc:  # pragma: no cover
         logger.warning("Could not capture %s screenshot: %s", label, exc)
         return None
+
+
+def attach_step_screenshot(
+    driver: WebDriver,
+    name: str,
+    *,
+    scroll_top: bool = False,
+) -> None:
+    """Attach a settled viewport PNG screenshot to the active Allure step."""
+    if not settings.screenshot_on_pass:
+        return
+    try:
+        if scroll_top:
+            driver.execute_script("window.scrollTo(0, 0);")
+        png_bytes = driver.get_screenshot_as_png()
+        digest = hashlib.sha256(png_bytes).hexdigest()
+        if _LAST_PNG_HASH.get(driver) == digest:
+            logger.debug("Skipping duplicate step screenshot '%s'", name)
+            return
+        _LAST_PNG_HASH[driver] = digest
+        allure.attach(
+            png_bytes,
+            name=name,
+            attachment_type=allure.attachment_type.PNG,
+        )
+        logger.info("Attached step screenshot: %s (%d KB)", name, len(png_bytes) // 1024)
+    except Exception as exc:  # pragma: no cover - never break test flow for a screenshot
+        logger.warning("Could not attach step screenshot '%s': %s", name, exc)
 
 
 def write_allure_environment(config: pytest.Config) -> None:

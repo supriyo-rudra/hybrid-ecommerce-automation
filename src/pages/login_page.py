@@ -18,6 +18,7 @@ class LoginPage(BasePage):
 
     def open_login(self) -> LoginPage:
         self.open("/login")
+        self.capture_step_screenshot("Login Page Opened", scroll_top=True)
         return self
 
     def login(self, email: str, password: str) -> None:
@@ -26,4 +27,7 @@ class LoginPage(BasePage):
         self.click(self.LOGIN_BUTTON)
 
     def get_error_message(self) -> str:
-        return self.get_text(self.ERROR_MESSAGE)
+        element = self.find_visible(self.ERROR_MESSAGE)
+        self.scroll_into_view(element)
+        self.capture_step_screenshot("Login Error Displayed")
+        return element.text.strip()

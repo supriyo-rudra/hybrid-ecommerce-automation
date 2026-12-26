@@ -16,7 +16,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from config.settings import settings
-from src.utils.allure_helpers import is_sensitive_locator
+from src.utils.allure_helpers import attach_step_screenshot, is_sensitive_locator
 
 Locator = Tuple[str, str]
 logger = logging.getLogger(__name__)
@@ -162,3 +162,15 @@ class BasePage:
 
     def wait_for_url_contains(self, fragment: str) -> None:
         self.wait.until(EC.url_contains(fragment))
+
+    def capture_step_screenshot(self, label: str, *, scroll_top: bool = False) -> None:
+        """Wait for page readiness, clear ad overlays, and attach a step screenshot to Allure."""
+        try:
+            self._wait_for_document_ready()
+        except TimeoutException:
+            pass
+        try:
+            self.dismiss_ad_overlays()
+        except Exception:
+            pass
+        attach_step_screenshot(self.driver, label, scroll_top=scroll_top)

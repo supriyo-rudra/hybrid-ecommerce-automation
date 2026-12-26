@@ -29,11 +29,15 @@ class CheckoutPage(BasePage):
     CONTINUE_BUTTON = (By.CSS_SELECTOR, "a[data-qa='continue-button']")
 
     def get_delivery_address_text(self) -> str:
-        return self.get_text(self.DELIVERY_ADDRESS)
+        element = self.find_visible(self.DELIVERY_ADDRESS)
+        self.scroll_into_view(element)
+        self.capture_step_screenshot("Delivery Address Verified")
+        return element.text.strip()
 
     def place_order(self, comment: str = "Automated E2E verification order") -> None:
         self.type(self.ORDER_COMMENT, comment)
         self.click_and_wait_for_url(self.PLACE_ORDER_BUTTON, "/payment")
+        self.capture_step_screenshot("Payment Page Opened", scroll_top=True)
 
     def submit_payment(self, card: dict[str, str]) -> None:
         self.type(self.NAME_ON_CARD, card["name_on_card"])
@@ -44,7 +48,10 @@ class CheckoutPage(BasePage):
         self.click(self.PAY_BUTTON)
 
     def is_order_placed(self) -> bool:
-        return self.is_visible(self.ORDER_PLACED_TITLE, timeout=12)
+        visible = self.is_visible(self.ORDER_PLACED_TITLE, timeout=12)
+        if visible:
+            self.capture_step_screenshot("Order Placed Confirmation", scroll_top=True)
+        return visible
 
     def get_order_placed_heading(self) -> str:
         return self.get_text(self.ORDER_PLACED_TITLE)

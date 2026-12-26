@@ -16,6 +16,7 @@ class CartPage(BasePage):
 
     def open_cart(self) -> CartPage:
         self.open("/view_cart")
+        self.capture_step_screenshot("Cart Page Opened", scroll_top=True)
         return self
 
     def get_item_names(self) -> list[str]:
@@ -28,9 +29,18 @@ class CartPage(BasePage):
 
     def remove_first_item(self) -> None:
         initial_count = self.get_item_count()
+        self.capture_step_screenshot(
+            f"Cart Before Removing ({initial_count} item(s))", scroll_top=True
+        )
         self.click(self.DELETE_BUTTONS)
         self.wait.until(
             lambda d: len(d.find_elements(*self.CART_ROWS)) < initial_count
+        )
+        remaining = max(0, initial_count - 1)
+        if remaining == 0:
+            self.is_visible(self.EMPTY_CART_MESSAGE, timeout=6)
+        self.capture_step_screenshot(
+            f"Cart After Removing ({remaining} item(s) left)", scroll_top=True
         )
 
     def is_cart_empty(self) -> bool:
@@ -38,3 +48,4 @@ class CartPage(BasePage):
 
     def proceed_to_checkout(self) -> None:
         self.click_and_wait_for_url(self.CHECKOUT_BUTTON, "/checkout")
+        self.capture_step_screenshot("Checkout Page Opened", scroll_top=True)

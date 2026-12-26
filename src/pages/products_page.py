@@ -23,6 +23,7 @@ class ProductsPage(BasePage):
 
     def open_products(self) -> ProductsPage:
         self.open("/products")
+        self.capture_step_screenshot("Products Page Opened", scroll_top=True)
         return self
 
     def search_product(self, query: str) -> None:
@@ -30,7 +31,13 @@ class ProductsPage(BasePage):
         self.type(self.SEARCH_INPUT, query)
         self.click(self.SEARCH_BUTTON)
         self.dismiss_ad_overlays()
-        self.find_visible(self.SEARCHED_HEADING)
+        heading = self.find_visible(self.SEARCHED_HEADING)
+        try:
+            count = len(self.find_all_visible(self.PRODUCT_NAMES))
+        except Exception:
+            count = 0
+        self.scroll_into_view(heading)
+        self.capture_step_screenshot(f"Search Results - '{query}' ({count} found)")
 
     def get_heading(self) -> str:
         return self.get_text(self.SEARCHED_HEADING)
@@ -45,8 +52,15 @@ class ProductsPage(BasePage):
         first_name = names[0]
         self.click(self.ADD_TO_CART_BUTTONS)
         self.find_visible(self.CART_MODAL)
+        self.capture_step_screenshot(f"Added to Cart Modal - '{first_name}'")
         if go_to_cart:
             self.click_and_wait_for_url(self.VIEW_CART_MODAL_LINK, "/view_cart")
+            self.capture_step_screenshot(
+                f"Cart After Adding - '{first_name}'", scroll_top=True
+            )
         else:
             self.click(self.CONTINUE_SHOPPING_BTN)
+            self.capture_step_screenshot(
+                f"Continued Shopping After Adding - '{first_name}'"
+            )
         return first_name

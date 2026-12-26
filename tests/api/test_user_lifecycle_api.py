@@ -9,12 +9,13 @@ from src.api.client import APIClient
 from src.api.schemas import (
     MESSAGE_RESPONSE_SCHEMA,
     USER_DETAIL_SCHEMA,
-    check_schema,
+    assert_api_response,
 )
 from src.api.user_api import UserAPI
 from src.utils.data_factory import make_user
 
 
+@allure.parent_suite("API Tests (Pytest)")
 @allure.feature("User Lifecycle API")
 @pytest.mark.api
 class TestUserLifecycleAPI:
@@ -26,49 +27,81 @@ class TestUserLifecycleAPI:
     ) -> None:
         user = make_user(email_prefix="qa.lifecycle")
 
-        # 1. Create
-        create_resp = user_api.create_account(user)
-        create_body = api_client.parse_json(create_resp)
-        assert create_resp.status_code == 200
-        check_schema(create_body, MESSAGE_RESPONSE_SCHEMA)
-        assert create_body["responseCode"] == 201
-        assert create_body["message"] == "User created!"
+        with allure.step(f"1. Create account ({user['email']})"):
+            create_resp = user_api.create_account(user)
+            create_body = api_client.parse_json(create_resp)
+            assert_api_response(
+                create_resp,
+                create_body,
+                expected_http=200,
+                expected_code=201,
+                expected_message="User created!",
+                schema=MESSAGE_RESPONSE_SCHEMA,
+            )
 
         try:
-            # 2. Read / Get detail by email
-            get_resp = user_api.get_user_by_email(user["email"])
-            get_body = api_client.parse_json(get_resp)
-            assert get_resp.status_code == 200
-            check_schema(get_body, USER_DETAIL_SCHEMA)
-            assert get_body["user"]["email"] == user["email"]
-            assert get_body["user"]["first_name"] == user["firstname"]
+            with allure.step("2. Read user detail by email"):
+                get_resp = user_api.get_user_by_email(user["email"])
+                get_body = api_client.parse_json(get_resp)
+                assert_api_response(
+                    get_resp,
+                    get_body,
+                    expected_http=200,
+                    expected_code=200,
+                    schema=USER_DETAIL_SCHEMA,
+                )
+                assert get_body["user"]["email"] == user["email"]
+                assert get_body["user"]["first_name"] == user["firstname"]
 
-            # 3. Verify login succeeds
-            login_resp = user_api.verify_login(user["email"], user["password"])
-            login_body = api_client.parse_json(login_resp)
-            assert login_resp.status_code == 200
-            assert login_body["responseCode"] == 200
-            assert login_body["message"] == "User exists!"
+            with allure.step("3. Verify login with valid credentials"):
+                login_resp = user_api.verify_login(user["email"], user["password"])
+                login_body = api_client.parse_json(login_resp)
+                assert_api_response(
+                    login_resp,
+                    login_body,
+                    expected_http=200,
+                    expected_code=200,
+                    expected_message="User exists!",
+                    schema=MESSAGE_RESPONSE_SCHEMA,
+                )
 
-            # 4. Update account
-            updated_user = dict(user, city="Hyderabad", state="Telangana")
-            update_resp = user_api.update_account(updated_user)
-            update_body = api_client.parse_json(update_resp)
-            assert update_resp.status_code == 200
-            assert update_body["responseCode"] == 200
-            assert update_body["message"] == "User updated!"
+            with allure.step("4. Update account city & state"):
+                updated_user = dict(user, city="Hyderabad", state="Telangana")
+                update_resp = user_api.update_account(updated_user)
+                update_body = api_client.parse_json(update_resp)
+                assert_api_response(
+                    update_resp,
+                    update_body,
+                    expected_http=200,
+                    expected_code=200,
+                    expected_message="User updated!",
+                    schema=MESSAGE_RESPONSE_SCHEMA,
+                )
 
-            # Confirm update persisted
-            verify_get = api_client.parse_json(user_api.get_user_by_email(user["email"]))
-            assert verify_get["user"]["city"] == "Hyderabad"
-            assert verify_get["user"]["state"] == "Telangana"
+            with allure.step("5. Confirm updated fields persisted"):
+                verify_resp = user_api.get_user_by_email(user["email"])
+                verify_get = api_client.parse_json(verify_resp)
+                assert_api_response(
+                    verify_resp,
+                    verify_get,
+                    expected_http=200,
+                    expected_code=200,
+                    schema=USER_DETAIL_SCHEMA,
+                )
+                assert verify_get["user"]["city"] == "Hyderabad"
+                assert verify_get["user"]["state"] == "Telangana"
         finally:
-            # Always clean up the test account even if an assert fails above
-            del_resp = user_api.delete_account(user["email"], user["password"])
-            del_body = api_client.parse_json(del_resp)
-            assert del_resp.status_code == 200
-            assert del_body["responseCode"] == 200
-            assert del_body["message"] == "Account deleted!"
+            with allure.step("6. Delete account (cleanup)"):
+                del_resp = user_api.delete_account(user["email"], user["password"])
+                del_body = api_client.parse_json(del_resp)
+                assert_api_response(
+                    del_resp,
+                    del_body,
+                    expected_http=200,
+                    expected_code=200,
+                    expected_message="Account deleted!",
+                    schema=MESSAGE_RESPONSE_SCHEMA,
+                )
 
     @allure.story("Authentication Negative")
     @pytest.mark.regression
@@ -77,11 +110,14 @@ class TestUserLifecycleAPI:
     ) -> None:
         resp = user_api.verify_login("nonexistent.qa.user@example.com", "WrongPass123!")
         body = api_client.parse_json(resp)
-
-        assert resp.status_code == 200
-        check_schema(body, MESSAGE_RESPONSE_SCHEMA)
-        assert body["responseCode"] == 404
-        assert body["message"] == "User not found!"
+        assert_api_response(
+            resp,
+            body,
+            expected_http=200,
+            expected_code=404,
+            expected_message="User not found!",
+            schema=MESSAGE_RESPONSE_SCHEMA,
+        )
 
     @allure.story("Authentication Negative")
     @pytest.mark.regression
@@ -102,11 +138,14 @@ class TestUserLifecycleAPI:
     ) -> None:
         resp = user_api.verify_login(email=email, password=password)
         body = api_client.parse_json(resp)
-
-        assert resp.status_code == 200
-        check_schema(body, MESSAGE_RESPONSE_SCHEMA)
-        assert body["responseCode"] == 400
-        assert "missing" in body["message"].lower()
+        assert_api_response(
+            resp,
+            body,
+            expected_http=200,
+            expected_code=400,
+            message_contains="missing",
+            schema=MESSAGE_RESPONSE_SCHEMA,
+        )
 
     @allure.story("Unsupported HTTP Methods")
     @pytest.mark.regression
@@ -115,7 +154,10 @@ class TestUserLifecycleAPI:
     ) -> None:
         resp = user_api.delete_login()
         body = api_client.parse_json(resp)
-
-        assert resp.status_code == 200
-        check_schema(body, MESSAGE_RESPONSE_SCHEMA)
-        assert body["responseCode"] == 405
+        assert_api_response(
+            resp,
+            body,
+            expected_http=200,
+            expected_code=405,
+            schema=MESSAGE_RESPONSE_SCHEMA,
+        )

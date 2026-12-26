@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Generator
 
+import allure
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options as ChromeOptions
@@ -14,6 +15,7 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from config.settings import settings
 from src.api.catalog_api import CatalogAPI
 from src.api.client import APIClient
+from src.api.schemas import MESSAGE_RESPONSE_SCHEMA, assert_api_response
 from src.api.user_api import UserAPI
 from src.utils.allure_helpers import (
     attach_execution_summary,
@@ -91,30 +93,45 @@ def test_user(
 ) -> Generator[dict[str, Any], None, None]:
     """Create a fresh user via API before the test, then delete it after."""
     user = make_user()
-    create_resp = user_api.create_account(user)
-    body = api_client.parse_json(create_resp)
-    assert create_resp.status_code == 200
-    assert body.get("responseCode") == 201, f"User setup failed: {body}"
-    logger.info("Created test user via API: %s", user["email"])
+    with allure.step(f"Setup: Create test user via API ({user['email']})"):
+        create_resp = user_api.create_account(user)
+        body = api_client.parse_json(create_resp)
+        assert_api_response(
+            create_resp,
+            body,
+            expected_http=200,
+            expected_code=201,
+            expected_message="User created!",
+            schema=MESSAGE_RESPONSE_SCHEMA,
+        )
+        logger.info("Created test user via API: %s", user["email"])
 
     try:
         yield user
     finally:
-        try:
-            del_resp = user_api.delete_account(user["email"], user["password"])
-            logger.info(
-                "Deleted test user %s -> HTTP %s",
-                user["email"],
-                del_resp.status_code,
-            )
-        except Exception as exc:  # pragma: no cover - best-effort cleanup
-            logger.warning("Failed to delete test user %s: %s", user["email"], exc)
+        with allure.step(f"Teardown: Delete test user via API ({user['email']})"):
+            try:
+                del_resp = user_api.delete_account(user["email"], user["password"])
+                logger.info(
+                    "Deleted test user %s -> HTTP %s",
+                    user["email"],
+                    del_resp.status_code,
+                )
+            except Exception as exc:  # pragma: no cover - best-effort cleanup
+                logger.warning("Failed to delete test user %s: %s", user["email"], exc)
 
 
 @pytest.fixture
 def driver(request: pytest.FixtureRequest) -> Generator[WebDriver, None, None]:
     browser_name = request.config.getoption("--browser")
     headless = request.config.getoption("--headless").lower() == "true"
+
+    # Keep Chrome and Firefox runs separate in Allure history & Suites tree.
+    allure.dynamic.parameter("browser", browser_name)
+    is_bdd = "bdd" in [m.name for m in request.node.iter_markers()]
+    suite_prefix = "BDD Scenarios" if is_bdd else "UI & E2E"
+    allure.dynamic.parent_suite(f"{suite_prefix} ({browser_name})")
+
     browser = _create_driver(browser_name=browser_name, headless=headless)
     yield browser
     browser.quit()

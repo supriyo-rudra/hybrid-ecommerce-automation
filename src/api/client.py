@@ -105,14 +105,26 @@ class APIClient:
             hint = (
                 " (likely external WAF/IP block against this runner)"
                 if response.status_code == 403
-                else ""
+                else (
+                    " (target returned HTML interstitial/error page instead of JSON)"
+                    if body_preview.lstrip().startswith("<")
+                    else ""
+                )
             )
-            raise AssertionError(
+            message = (
                 f"Expected JSON response, got HTTP {response.status_code}{hint} "
                 f"[Content-Type: {content_type}]: {body_preview}"
-            ) from exc
+            )
+            allure.attach(
+                message,
+                name=f"Invalid JSON Response (HTTP {response.status_code})",
+                attachment_type=allure.attachment_type.TEXT,
+            )
+            raise AssertionError(message) from exc
         if not isinstance(payload, dict):
-            raise AssertionError(f"Expected JSON object, got {type(payload).__name__}")
+            msg = f"Expected JSON object, got {type(payload).__name__}"
+            allure.attach(msg, name="Invalid JSON Type", attachment_type=allure.attachment_type.TEXT)
+            raise AssertionError(msg)
         return payload
 
     def close(self) -> None:

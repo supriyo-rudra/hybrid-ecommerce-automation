@@ -37,16 +37,21 @@ jobs:
       - name: Check target reachability
         id: preflight
         run: |
-          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          echo "Target preflight HTTP status: $status"
-          if [ "$status" = "403" ]; then
+          tmp=$(mktemp)
+          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
+          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
+          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
+            reason="HTTP $status"
+            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External HTTP 403 block::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping API Pytest suite on this runner rather than reporting a false code failure."
-            echo "### API Tests (Pytest) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=External block/interstitial::automationexercise.com returned $reason to this GitHub runner IP. Skipping API Pytest suite on this runner rather than reporting a false code failure."
+            echo "### API Tests (Pytest) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
+          rm -f "$tmp"
 
       - name: Run Pytest API suite (parallel)
         if: steps.preflight.outputs.blocked != 'true'
@@ -74,16 +79,21 @@ jobs:
       - name: Check target reachability
         id: preflight
         run: |
-          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          echo "Target preflight HTTP status: $status"
-          if [ "$status" = "403" ]; then
+          tmp=$(mktemp)
+          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
+          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
+          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
+            reason="HTTP $status"
+            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External HTTP 403 block::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping Newman suite on this runner rather than reporting a false code failure."
-            echo "### API Tests (Newman) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=External block/interstitial::automationexercise.com returned $reason to this GitHub runner IP. Skipping Newman suite on this runner rather than reporting a false code failure."
+            echo "### API Tests (Newman) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
+          rm -f "$tmp"
 
       - name: Install Newman & htmlextra reporter
         if: steps.preflight.outputs.blocked != 'true'
@@ -113,16 +123,21 @@ jobs:
       - name: Check target reachability
         id: preflight
         run: |
-          status=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          echo "Target preflight HTTP status: $status"
-          if [ "$status" = "403" ]; then
+          tmp=$(mktemp)
+          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
+          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
+          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
+            reason="HTTP $status"
+            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External HTTP 403 block (${{ matrix.browser }})::automationexercise.com returned HTTP 403 to this GitHub runner IP. Skipping ${{ matrix.browser }} UI suite on this runner rather than reporting a false code failure."
-            echo "### UI & Hybrid E2E (${{ matrix.browser }}) — Skipped (External HTTP 403)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned HTTP 403 to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=External block/interstitial (${{ matrix.browser }})::automationexercise.com returned $reason to this GitHub runner IP. Skipping ${{ matrix.browser }} UI suite on this runner rather than reporting a false code failure."
+            echo "### UI & Hybrid E2E (${{ matrix.browser }}) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
+          rm -f "$tmp"
 
       - uses: actions/setup-python@v5
         if: steps.preflight.outputs.blocked != 'true'
@@ -179,11 +194,12 @@ jobs:
         run: |
           mkdir -p allure-results public
           if [ -d artifacts ]; then
-            find artifacts -type d -name "allure-results-*" -exec cp -r {}/* allure-results/ \; || true
+            find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2>/dev/null || true' _ {} \;
             cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
             cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
             cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
           fi
+          echo "Merged Allure result files: $(ls -1 allure-results | wc -l)"
 
       - name: Setup Java for Allure CLI
         uses: actions/setup-java@v4

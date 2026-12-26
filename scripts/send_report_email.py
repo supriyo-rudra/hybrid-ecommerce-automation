@@ -3,6 +3,8 @@
 
 The script is designed for the ``notify-email`` job in
 ``.github/workflows/ci.yml`` and only uses the Python standard library.
+It attaches a plain-text summary (Gmail blocks zips containing HTML/JS
+reports) and links to the hosted Allure report, report hub and Actions run.
 
 Required environment variables (normally GitHub Actions secrets):
   SMTP_USERNAME, SMTP_PASSWORD, MAIL_TO
@@ -28,7 +30,6 @@ import ssl
 import sys
 import tempfile
 import time
-import zipfile
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -37,7 +38,6 @@ from typing import Any
 DEFAULT_SMTP_HOST = "smtp.gmail.com"
 DEFAULT_SMTP_PORT = 465
 DEFAULT_SUBJECT_PREFIX = "[QA]"
-DEFAULT_MAX_ATTACHMENT_MB = 20.0
 
 JOB_LABELS = {
     "api-pytest": "API Tests (Pytest)",
@@ -113,7 +113,7 @@ def parse_needs(raw: str) -> list[dict[str, str]]:
     return suites
 
 
-def build_context(public_dir: Path, env: dict[str, str], max_attachment_mb: float) -> dict[str, Any]:
+def build_context(public_dir: Path, env: dict[str, str]) -> dict[str, Any]:
     summary = read_json(public_dir / "allure" / "widgets" / "summary.json") or {}
     stats = summary.get("statistic") if isinstance(summary, dict) else None
     stats = stats if isinstance(stats, dict) else {}
@@ -168,7 +168,6 @@ def build_context(public_dir: Path, env: dict[str, str], max_attachment_mb: floa
         "total_tests": total_tests,
         "overall": overall,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-        "max_attachment_mb": max_attachment_mb,
     }
 
 
@@ -303,22 +302,15 @@ def build_html(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
     )
 
     if attachment:
-        if attachment.get("attached"):
-            attachment_html = (
-                f'<p style="margin:0;font-size:13px;color:#334155;">📎 Attached: '
-                f'<strong>{esc(attachment["name"])}</strong> ({esc(attachment["size_mb"])} MB) '
-                "— extract and open <code>index.html</code> or <code>allure/index.html</code>.</p>"
-            )
-        else:
-            attachment_html = (
-                f'<p style="margin:0;font-size:13px;color:#92400e;">📦 The report archive '
-                f'({esc(attachment["size_mb"])} MB) exceeds the {esc(ctx["max_attachment_mb"])} MB '
-                f'email attachment limit and was not attached. Download it from the '
-                f"{link(ctx['run_url'], 'workflow run artifacts')}.</p>"
-            )
+        attachment_html = (
+            f'<p style="margin:0;font-size:13px;color:#334155;">📎 Attached: '
+            f'<strong>{esc(attachment["name"])}</strong> ({esc(attachment["size"])}) '
+            "— plain-text summary. Full HTML reports and logs are available via the links above "
+            "(zip archives with HTML/JS reports are blocked by Gmail).</p>"
+        )
     else:
         attachment_html = (
-            '<p style="margin:0;font-size:13px;color:#92400e;">No combined report artifact '
+            '<p style="margin:0;font-size:13px;color:#92400e;">No summary attachment '
             "was available for this run.</p>"
         )
 
@@ -422,47 +414,32 @@ def build_text(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
     if ctx["run_url"]:
         lines.append(f"  Workflow run:  {ctx['run_url']}")
     lines.append("")
-    if attachment and attachment.get("attached"):
+    if attachment:
         lines.append(
-            f"Attachment: {attachment['name']} ({attachment['size_mb']} MB) - "
-            "extract and open index.html or allure/index.html"
-        )
-    elif attachment:
-        lines.append(
-            f"Report archive ({attachment['size_mb']} MB) exceeds the "
-            f"{ctx['max_attachment_mb']} MB email attachment limit; download it from the workflow run artifacts."
+            f"Attachment: {attachment['name']} ({attachment['size']}) - plain-text summary; "
+            "full HTML reports and logs are available at the links above"
         )
     else:
-        lines.append("No combined report artifact was available for this run.")
+        lines.append("No summary attachment was available for this run.")
     return "\n".join(lines) + "\n"
 
 
 # --------------------------------------------------------------------------- #
 # Attachment + SMTP
 # --------------------------------------------------------------------------- #
-def build_report_archive(
-    public_dir: Path, work_dir: Path, run_number: str, max_mb: float
-) -> tuple[Path | None, dict[str, Any] | None]:
-    if not public_dir.is_dir():
-        return None, None
-    files = [path for path in public_dir.rglob("*") if path.is_file()]
-    if not files:
-        return None, None
-
+def build_summary_attachment(
+    text_body: str, work_dir: Path, run_number: str
+) -> tuple[Path, dict[str, Any]]:
+    """Create a small Gmail-safe plain-text summary attachment."""
     safe_run = "".join(ch for ch in str(run_number) if ch.isalnum() or ch in "-_") or "local"
-    archive = work_dir / f"qa-reports-run-{safe_run}.zip"
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zf:
-        for path in files:
-            zf.write(path, path.relative_to(public_dir))
-
-    size_mb = round(archive.stat().st_size / (1024 * 1024), 2)
-    info = {
-        "path": archive,
-        "name": archive.name,
-        "size_mb": size_mb,
-        "attached": size_mb <= max_mb,
-    }
-    return archive, info
+    path = work_dir / f"qa-summary-run-{safe_run}.txt"
+    path.write_text(text_body, encoding="utf-8")
+    size_bytes = path.stat().st_size
+    if size_bytes >= 1024:
+        size = f"{size_bytes / 1024:.1f} KB"
+    else:
+        size = f"{size_bytes} B"
+    return path, {"path": path, "name": path.name, "size": size}
 
 
 def send_message(
@@ -518,8 +495,8 @@ def build_message(
     if attachment_path is not None:
         message.add_attachment(
             attachment_path.read_bytes(),
-            maintype="application",
-            subtype="zip",
+            maintype="text",
+            subtype="plain",
             filename=attachment_path.name,
         )
     return message
@@ -544,12 +521,6 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("qa_email_preview.html"),
         help="Path for the HTML preview when using --dry-run",
     )
-    parser.add_argument(
-        "--max-attachment-mb",
-        type=float,
-        default=DEFAULT_MAX_ATTACHMENT_MB,
-        help=f"Skip attachment above this size in MB (default: {DEFAULT_MAX_ATTACHMENT_MB})",
-    )
     args = parser.parse_args(argv)
 
     env = dict(os.environ)
@@ -571,16 +542,16 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    ctx = build_context(args.public_dir.resolve(), env, args.max_attachment_mb)
+    ctx = build_context(args.public_dir.resolve(), env)
     prefix = env.get("MAIL_SUBJECT_PREFIX") or DEFAULT_SUBJECT_PREFIX
     subject = build_subject(ctx, prefix)
 
     work_dir = Path(tempfile.mkdtemp(prefix="qa-email-"))
     try:
-        archive_path, attachment = build_report_archive(
-            args.public_dir.resolve(), work_dir, ctx["run_number"], args.max_attachment_mb
+        base_text = build_text(ctx, None)
+        attach_path, attachment = build_summary_attachment(
+            base_text, work_dir, ctx["run_number"]
         )
-        attach_path = archive_path if attachment and attachment["attached"] else None
         html_body = build_html(ctx, attachment)
         text_body = build_text(ctx, attachment)
 
@@ -588,11 +559,7 @@ def main(argv: list[str] | None = None) -> int:
             args.preview_out.write_text(html_body, encoding="utf-8")
             print(f"[dry-run] Subject: {subject}")
             print(f"[dry-run] HTML preview written to {args.preview_out.resolve()}")
-            if attachment:
-                state = "would attach" if attachment["attached"] else "too large, would NOT attach"
-                print(f"[dry-run] Archive {attachment['name']}: {attachment['size_mb']} MB ({state})")
-            else:
-                print("[dry-run] No report archive available")
+            print(f"[dry-run] Attachment {attachment['name']}: {attachment['size']} (would attach)")
             return 0
 
         username = env["SMTP_USERNAME"]

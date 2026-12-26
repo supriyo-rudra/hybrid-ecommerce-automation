@@ -107,7 +107,7 @@ hybrid-ecommerce-automation/
 ├── .github/workflows/ci.yml    # 7-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages, Email
 ├── scripts/
 │   ├── allure_history.py       # Caps Allure history (trend + per-test) to the last 7 runs
-│   └── send_report_email.py    # Sends the post-run summary email + zipped combined report
+│   └── send_report_email.py    # Sends the post-run summary email + plain-text summary attachment
 ├── docs/
 │   ├── documentation-injector.js # Injects "Documentation" tab into Allure 2.46.2 sidebar
 │   └── index.html              # Full verbose technical docs (light/dark themes)
@@ -220,7 +220,7 @@ Jobs executed:
 4. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
 5. **`build-report`** (`main` non-PR) — restores the Allure history cache (last 7 runs), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims & saves the history, injects the **Documentation** sidebar tab, builds `index.html`, and uploads `combined-qa-report`
 6. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
-7. **`notify-email`** (`main` non-PR, `always()`) — emails the run summary (pass/fail, suite results, duration, last-7-run trend) with the combined reports attached as `qa-reports-run-<N>.zip` (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
+7. **`notify-email`** (`main` non-PR, `always()`) — emails the run summary (pass/fail, suite results, duration, last-7-run trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
 
 ### Allure History (Last 7 Runs)
 
@@ -246,7 +246,7 @@ The trimmed history is stored in the GitHub Actions cache (`allure-history-<run_
 | Variable | `MAIL_SUBJECT_PREFIX` | — | Defaults to `[QA]` |
 | Variable | `PAGES_BASE_URL` | — | Defaults to the derived `https://<owner>.github.io/<repo>/` |
 
-> Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). Attachments larger than **20 MB** are skipped and replaced by the workflow artifact link, and if secrets are missing the job logs a warning instead of failing.
+> Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). The email attaches only a plain-text summary (`qa-summary-run-<N>.txt`) plus links to the Allure report, Reports Hub and workflow artifacts, because Gmail rejects zip archives containing the HTML/JS Allure report with `552 5.7.0 BlockedMessage`. If secrets are missing the job logs a warning instead of failing.
 
 Preview the email locally without sending anything:
 

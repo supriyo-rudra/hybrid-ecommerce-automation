@@ -34,6 +34,7 @@ class Settings:
     screenshot_dir: Path = PROJECT_ROOT / os.getenv(
         "SCREENSHOT_DIR", "reports/screenshots"
     )
+    screenshot_on_pass: bool = _to_bool(os.getenv("SCREENSHOT_ON_PASS"), default=True)
 
 
 settings = Settings()

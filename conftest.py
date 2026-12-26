@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import base64
 import logging
-import re
-from datetime import datetime
 from typing import Any, Generator
 
-import allure
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options as ChromeOptions
@@ -19,6 +15,12 @@ from config.settings import settings
 from src.api.catalog_api import CatalogAPI
 from src.api.client import APIClient
 from src.api.user_api import UserAPI
+from src.utils.allure_helpers import (
+    attach_execution_summary,
+    attach_failure_diagnostics,
+    capture_screenshot,
+    write_allure_environment,
+)
 from src.utils.data_factory import make_user
 
 logger = logging.getLogger(__name__)
@@ -118,43 +120,43 @@ def driver(request: pytest.FixtureRequest) -> Generator[WebDriver, None, None]:
     browser.quit()
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Keep Allure and CLI logs focused by quieting noisy third-party loggers."""
+    for noisy in ("urllib3", "selenium", "WDM", "faker", "charset_normalizer"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Populate Allure's Environment widget once per controller session."""
+    write_allure_environment(session.config)
+
+
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]):
-    """Take a screenshot automatically whenever a UI test fails."""
+    """Attach optimized diagnostics and PASS/FAIL screenshots to Allure and pytest-html."""
     outcome = yield
     report = outcome.get_result()
     setattr(item, f"rep_{report.when}", report)
 
-    if report.when != "call" or not report.failed:
-        return
-
     browser: WebDriver | None = item.funcargs.get("driver")
-    if browser is None:
-        return
 
-    settings.screenshot_dir.mkdir(parents=True, exist_ok=True)
-    file_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", item.nodeid)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    screenshot_path = settings.screenshot_dir / f"{file_slug}_{timestamp}.png"
-
-    try:
-        png_bytes = browser.get_screenshot_as_png()
-        screenshot_path.write_bytes(png_bytes)
-        logger.info("Saved failure screenshot: %s", screenshot_path)
-
-        # Save screenshot into Allure report as well
-        allure.attach(
-            png_bytes,
-            name=f"Failure Screenshot - {item.name}",
-            attachment_type=allure.attachment_type.PNG,
-        )
-
-        # Embed screenshot inline as base64 in pytest-html if the html plugin is enabled
-        pytest_html = item.config.pluginmanager.getplugin("html")
-        if pytest_html is not None:
-            extras = getattr(report, "extras", [])
-            encoded_png = base64.b64encode(png_bytes).decode("ascii")
-            extras.append(pytest_html.extras.image(encoded_png, mime_type="image/png"))
-            report.extras = extras
-    except Exception as exc:  # pragma: no cover
-        logger.warning("Could not capture failure screenshot: %s", exc)
+    if report.failed:
+        attach_failure_diagnostics(item, report, call, driver=browser)
+        if browser is not None:
+            capture_screenshot(
+                browser,
+                item,
+                report,
+                status="fail",
+                embed_in_html=True,
+            )
+    elif report.when == "call" and report.passed:
+        attach_execution_summary(item, report, driver=browser)
+        if browser is not None and settings.screenshot_on_pass:
+            capture_screenshot(
+                browser,
+                item,
+                report,
+                status="pass",
+                embed_in_html=False,
+            )

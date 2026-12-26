@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import allure
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from config.settings import settings
+from src.utils.allure_helpers import attach_api_exchange
 
 logger = logging.getLogger(__name__)
 
@@ -51,16 +53,34 @@ class APIClient:
         data: dict[str, Any] | None = None,
     ) -> requests.Response:
         url = self._url(endpoint)
-        logger.info("API %s %s", method.upper(), url)
-        response = self.session.request(
-            method=method.upper(),
-            url=url,
-            params=params,
-            data=data,
-            timeout=self.timeout,
-        )
-        logger.info("API Response HTTP %s (%d ms)", response.status_code, int(response.elapsed.total_seconds() * 1000))
-        return response
+        method_upper = method.upper()
+        logger.info("API %s %s", method_upper, url)
+        with allure.step(f"API {method_upper} /{endpoint.lstrip('/')}"):
+            response = self.session.request(
+                method=method_upper,
+                url=url,
+                params=params,
+                data=data,
+                timeout=self.timeout,
+            )
+            elapsed_ms = int(response.elapsed.total_seconds() * 1000)
+            logger.info("API Response HTTP %s (%d ms)", response.status_code, elapsed_ms)
+            try:
+                parsed = response.json()
+            except ValueError:
+                parsed = None
+            attach_api_exchange(
+                method_upper,
+                url,
+                params=params,
+                data=data,
+                status_code=response.status_code,
+                elapsed_ms=elapsed_ms,
+                content_type=response.headers.get("Content-Type", "unknown"),
+                body_text=response.text,
+                parsed_json=parsed,
+            )
+            return response
 
     def get(self, endpoint: str, params: dict[str, Any] | None = None) -> requests.Response:
         return self.request("GET", endpoint, params=params)

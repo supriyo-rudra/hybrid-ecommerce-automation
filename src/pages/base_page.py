@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Tuple
 
+import allure
 from selenium.common.exceptions import (
     ElementClickInterceptedException,
     TimeoutException,
@@ -15,6 +16,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from config.settings import settings
+from src.utils.allure_helpers import is_sensitive_locator
 
 Locator = Tuple[str, str]
 logger = logging.getLogger(__name__)
@@ -31,18 +33,19 @@ class BasePage:
     def open(self, path: str = "/") -> None:
         url = path if path.startswith("http") else f"{settings.base_url}{path}"
         logger.info("Navigating to %s", url)
-        self.driver.get(url)
-        self._wait_for_document_ready()
-        body_len = self.driver.execute_script(
-            "return document.body ? document.body.innerText.trim().length : 0;"
-        )
-        if body_len == 0:
-            logger.warning(
-                "Loaded blank page for %s (title=%r) — target may have returned HTTP 403 or empty body",
-                self.driver.current_url,
-                self.driver.title,
+        with allure.step(f"Open page: {url}"):
+            self.driver.get(url)
+            self._wait_for_document_ready()
+            body_len = self.driver.execute_script(
+                "return document.body ? document.body.innerText.trim().length : 0;"
             )
-        self.dismiss_ad_overlays()
+            if body_len == 0:
+                logger.warning(
+                    "Loaded blank page for %s (title=%r) — target may have returned HTTP 403 or empty body",
+                    self.driver.current_url,
+                    self.driver.title,
+                )
+            self.dismiss_ad_overlays()
 
     def _wait_for_document_ready(self) -> None:
         self.wait.until(
@@ -93,53 +96,57 @@ class BasePage:
         )
 
     def click(self, locator: Locator) -> None:
-        self.dismiss_ad_overlays()
-        element = self.wait.until(EC.element_to_be_clickable(locator))
-        self.scroll_into_view(element)
-        try:
-            element.click()
-        except ElementClickInterceptedException:
-            # Occasionally an ad pops up right before the click; clear it and click via JS
-            logger.warning("Click intercepted on %s; removing ads and retrying via JS", locator)
+        with allure.step(f"Click {locator[0]}='{locator[1]}'"):
             self.dismiss_ad_overlays()
-            self.driver.execute_script("arguments[0].click();", element)
+            element = self.wait.until(EC.element_to_be_clickable(locator))
+            self.scroll_into_view(element)
+            try:
+                element.click()
+            except ElementClickInterceptedException:
+                # Occasionally an ad pops up right before the click; clear it and click via JS
+                logger.warning("Click intercepted on %s; removing ads and retrying via JS", locator)
+                self.dismiss_ad_overlays()
+                self.driver.execute_script("arguments[0].click();", element)
 
     def click_and_wait_for_url(self, locator: Locator, fragment: str) -> None:
         """Click an element and recover once if a Google ad/vignette swallows navigation."""
-        self.click(locator)
-        try:
-            WebDriverWait(self.driver, min(5, self.timeout)).until(
-                EC.url_contains(fragment)
-            )
-            return
-        except TimeoutException:
-            logger.warning(
-                "Navigation to '%s' did not happen after clicking %s (current URL: %s); clearing ads and retrying",
-                fragment,
-                locator,
-                self.driver.current_url,
-            )
+        with allure.step(f"Click {locator[0]}='{locator[1]}' & wait for URL '{fragment}'"):
+            self.click(locator)
+            try:
+                WebDriverWait(self.driver, min(5, self.timeout)).until(
+                    EC.url_contains(fragment)
+                )
+                return
+            except TimeoutException:
+                logger.warning(
+                    "Navigation to '%s' did not happen after clicking %s (current URL: %s); clearing ads and retrying",
+                    fragment,
+                    locator,
+                    self.driver.current_url,
+                )
 
-        self.dismiss_ad_overlays()
-        if "#google_vignette" in self.driver.current_url:
-            target_url = f"{settings.base_url}{fragment}" if fragment.startswith("/") else fragment
-            logger.info("Bypassing #google_vignette by navigating directly to %s", target_url)
-            self.driver.get(target_url)
-            self._wait_for_document_ready()
-        else:
-            element = self.wait.until(EC.presence_of_element_located(locator))
-            self.scroll_into_view(element)
-            self.driver.execute_script("arguments[0].click();", element)
+            self.dismiss_ad_overlays()
+            if "#google_vignette" in self.driver.current_url:
+                target_url = f"{settings.base_url}{fragment}" if fragment.startswith("/") else fragment
+                logger.info("Bypassing #google_vignette by navigating directly to %s", target_url)
+                self.driver.get(target_url)
+                self._wait_for_document_ready()
+            else:
+                element = self.wait.until(EC.presence_of_element_located(locator))
+                self.scroll_into_view(element)
+                self.driver.execute_script("arguments[0].click();", element)
 
-        self.wait_for_url_contains(fragment)
-        self.dismiss_ad_overlays()
+            self.wait_for_url_contains(fragment)
+            self.dismiss_ad_overlays()
 
     def type(self, locator: Locator, text: str, *, clear: bool = True) -> None:
-        element = self.find_visible(locator)
-        self.scroll_into_view(element)
-        if clear:
-            element.clear()
-        element.send_keys(text)
+        display_val = "***REDACTED***" if is_sensitive_locator(locator) else text
+        with allure.step(f"Type '{display_val}' into {locator[0]}='{locator[1]}'"):
+            element = self.find_visible(locator)
+            self.scroll_into_view(element)
+            if clear:
+                element.clear()
+            element.send_keys(text)
 
     def get_text(self, locator: Locator) -> str:
         return self.find_visible(locator).text.strip()

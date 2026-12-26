@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import logging
 import re
 from datetime import datetime
@@ -148,11 +149,12 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]):
             attachment_type=allure.attachment_type.PNG,
         )
 
-        # Embed screenshot in pytest-html if the html plugin is enabled
+        # Embed screenshot inline as base64 in pytest-html if the html plugin is enabled
         pytest_html = item.config.pluginmanager.getplugin("html")
         if pytest_html is not None:
             extras = getattr(report, "extras", [])
-            extras.append(pytest_html.extras.image(str(screenshot_path)))
+            encoded_png = base64.b64encode(png_bytes).decode("ascii")
+            extras.append(pytest_html.extras.image(encoded_png, mime_type="image/png"))
             report.extras = extras
     except Exception as exc:  # pragma: no cover
         logger.warning("Could not capture failure screenshot: %s", exc)

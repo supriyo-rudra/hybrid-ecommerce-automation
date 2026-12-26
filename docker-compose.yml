@@ -1,6 +1,10 @@
+x-test-image: &test-image
+  image: hybrid-ecommerce-automation:latest
+  build: .
+
 services:
   api-tests:
-    build: .
+    <<: *test-image
     command: pytest -n auto -m api
     volumes:
       - ./reports:/app/reports
@@ -9,7 +13,7 @@ services:
         required: false
 
   ui-tests:
-    build: .
+    <<: *test-image
     shm_size: "2gb"
     command: pytest -n 2 -m ui --browser=${BROWSER:-chrome} --headless=true
     volumes:
@@ -19,7 +23,7 @@ services:
         required: false
 
   newman:
-    build: .
+    <<: *test-image
     command: bash postman/run_newman.sh
     volumes:
       - ./reports:/app/reports

@@ -120,16 +120,13 @@ jobs:
     needs: [api-pytest, ui-pytest, newman-api]
     if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
 
-      - name: Merge Allure results & preserve history
+      - name: Merge Allure results & collect HTML reports
         run: |
           mkdir -p allure-results public
           find artifacts -type d -name "allure-results-*" -exec cp -r {}/* allure-results/ \; || true
@@ -137,19 +134,43 @@ jobs:
           cp artifacts/api-pytest-reports/*.html public/ || true
           cp artifacts/ui-*-reports/*.html public/ || true
 
-      - name: Generate Allure HTML report
-        uses: simple-elf/allure-report-action@v1.10
+      - name: Setup Java for Allure CLI
+        uses: actions/setup-java@v4
         with:
-          allure_results: allure-results
-          allure_report: public/allure
-          allure_history: allure-history
-          keep_reports: 10
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate Allure HTML report
+        env:
+          ALLURE_VERSION: "2.46.2"
+        run: |
+          curl -fsSL "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz" \
+            | tar -xz -C /tmp
+          "/tmp/allure-${ALLURE_VERSION}/bin/allure" generate allure-results -o public/allure --clean
+
+      - name: Upload combined QA report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-qa-report
+          path: public
+
+      - name: Check if GitHub Pages is enabled
+        id: pages
+        continue-on-error: true
+        uses: actions/configure-pages@v5
 
       - name: Upload GitHub Pages artifact
+        if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: public
 
       - name: Deploy to GitHub Pages
+        if: steps.pages.outcome == 'success'
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Notice when Pages is not enabled
+        if: steps.pages.outcome != 'success'
+        run: |
+          echo "::notice title=GitHub Pages not enabled::Combined Allure/HTML/Newman reports were built and uploaded as the 'combined-qa-report' artifact. Enable Settings -> Pages -> Source: GitHub Actions to publish them live."

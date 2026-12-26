@@ -20,21 +20,16 @@ class HomePage(BasePage):
         return self
 
     def go_to_login(self) -> None:
-        self.click(self.LOGIN_LINK)
-        self.wait_for_url_contains("/login")
+        self.click_and_wait_for_url(self.LOGIN_LINK, "/login")
 
     def go_to_products(self) -> None:
-        self.click(self.PRODUCTS_LINK)
-        self.wait_for_url_contains("/products")
-        self.dismiss_ad_overlays()
+        self.click_and_wait_for_url(self.PRODUCTS_LINK, "/products")
 
     def go_to_cart(self) -> None:
-        self.click(self.CART_LINK)
-        self.wait_for_url_contains("/view_cart")
+        self.click_and_wait_for_url(self.CART_LINK, "/view_cart")
 
     def logout(self) -> None:
-        self.click(self.LOGOUT_LINK)
-        self.wait_for_url_contains("/login")
+        self.click_and_wait_for_url(self.LOGOUT_LINK, "/login")
 
     def logged_in_text(self) -> str:
         return self.get_text(self.LOGGED_IN_BANNER)

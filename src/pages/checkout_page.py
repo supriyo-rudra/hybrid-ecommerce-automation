@@ -33,9 +33,7 @@ class CheckoutPage(BasePage):
 
     def place_order(self, comment: str = "Automated E2E verification order") -> None:
         self.type(self.ORDER_COMMENT, comment)
-        self.click(self.PLACE_ORDER_BUTTON)
-        self.wait_for_url_contains("/payment")
-        self.dismiss_ad_overlays()
+        self.click_and_wait_for_url(self.PLACE_ORDER_BUTTON, "/payment")
 
     def submit_payment(self, card: dict[str, str]) -> None:
         self.type(self.NAME_ON_CARD, card["name_on_card"])

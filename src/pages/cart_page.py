@@ -37,6 +37,4 @@ class CartPage(BasePage):
         return self.is_visible(self.EMPTY_CART_MESSAGE, timeout=6) or self.get_item_count() == 0
 
     def proceed_to_checkout(self) -> None:
-        self.click(self.CHECKOUT_BUTTON)
-        self.wait_for_url_contains("/checkout")
-        self.dismiss_ad_overlays()
+        self.click_and_wait_for_url(self.CHECKOUT_BUTTON, "/checkout")

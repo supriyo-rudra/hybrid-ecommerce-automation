@@ -41,19 +41,30 @@ class BasePage:
         )
 
     def dismiss_ad_overlays(self) -> None:
-        """Remove Google ad iframes that sometimes cover buttons on this site."""
+        """Remove Google ad iframes and floating auto-ads that can intercept clicks."""
         self.driver.execute_script(
             """
             const selectors = [
                 'iframe[id^="aswift_"]',
                 'iframe[id^="google_ads_iframe"]',
+                'iframe[title="Advertisement"]',
+                'div[id^="google_ads_iframe"]',
+                'div.google-auto-placed',
                 'ins.adsbygoogle',
                 '#ad_position_box',
-                '.grippy-host'
+                '.grippy-host',
+                '.adsbygoogle-noablate'
             ];
             selectors.forEach(sel => {
                 document.querySelectorAll(sel).forEach(el => el.remove());
             });
+            // Also restore scrolling if a vignette/anchor ad locked it
+            if (document.body) {
+                document.body.style.overflow = 'auto';
+            }
+            if (document.documentElement) {
+                document.documentElement.style.overflow = 'auto';
+            }
             """
         )
 
@@ -73,6 +84,7 @@ class BasePage:
         )
 
     def click(self, locator: Locator) -> None:
+        self.dismiss_ad_overlays()
         element = self.wait.until(EC.element_to_be_clickable(locator))
         self.scroll_into_view(element)
         try:
@@ -82,6 +94,36 @@ class BasePage:
             logger.warning("Click intercepted on %s; removing ads and retrying via JS", locator)
             self.dismiss_ad_overlays()
             self.driver.execute_script("arguments[0].click();", element)
+
+    def click_and_wait_for_url(self, locator: Locator, fragment: str) -> None:
+        """Click an element and recover once if a Google ad/vignette swallows navigation."""
+        self.click(locator)
+        try:
+            WebDriverWait(self.driver, min(5, self.timeout)).until(
+                EC.url_contains(fragment)
+            )
+            return
+        except TimeoutException:
+            logger.warning(
+                "Navigation to '%s' did not happen after clicking %s (current URL: %s); clearing ads and retrying",
+                fragment,
+                locator,
+                self.driver.current_url,
+            )
+
+        self.dismiss_ad_overlays()
+        if "#google_vignette" in self.driver.current_url:
+            target_url = f"{settings.base_url}{fragment}" if fragment.startswith("/") else fragment
+            logger.info("Bypassing #google_vignette by navigating directly to %s", target_url)
+            self.driver.get(target_url)
+            self._wait_for_document_ready()
+        else:
+            element = self.wait.until(EC.presence_of_element_located(locator))
+            self.scroll_into_view(element)
+            self.driver.execute_script("arguments[0].click();", element)
+
+        self.wait_for_url_contains(fragment)
+        self.dismiss_ad_overlays()
 
     def type(self, locator: Locator, text: str, *, clear: bool = True) -> None:
         element = self.find_visible(locator)

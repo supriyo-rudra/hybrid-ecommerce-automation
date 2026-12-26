@@ -46,8 +46,7 @@ class ProductsPage(BasePage):
         self.click(self.ADD_TO_CART_BUTTONS)
         self.find_visible(self.CART_MODAL)
         if go_to_cart:
-            self.click(self.VIEW_CART_MODAL_LINK)
-            self.wait_for_url_contains("/view_cart")
+            self.click_and_wait_for_url(self.VIEW_CART_MODAL_LINK, "/view_cart")
         else:
             self.click(self.CONTINUE_SHOPPING_BTN)
         return first_name

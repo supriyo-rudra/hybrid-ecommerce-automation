@@ -41,6 +41,7 @@ import argparse
 import html
 import json
 import os
+import re
 import shutil
 import smtplib
 import ssl
@@ -150,6 +151,33 @@ def format_utc(value: Any) -> str:
     if moment is None:
         return "—"
     return moment.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _normalized_version_key(name: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "", str(name).lower())
+    if key.endswith("version") and len(key) > len("version"):
+        key = key[: -len("version")]
+    return key
+
+
+def strip_version_duplicates(
+    environment: dict[str, Any], software_versions: dict[str, Any]
+) -> dict[str, Any]:
+    """Remove Environment entries that are already listed as Software Versions."""
+    software_keys = {
+        _normalized_version_key(k) for k in software_versions if str(k).strip()
+    }
+    software_values = {
+        str(v).strip().lower() for v in software_versions.values() if str(v).strip()
+    }
+    filtered: dict[str, Any] = {}
+    for key, value in environment.items():
+        if _normalized_version_key(key) in software_keys:
+            continue
+        if str(value).strip().lower() in software_values:
+            continue
+        filtered[key] = value
+    return filtered
 
 
 def normalize_stats(raw: Any) -> dict[str, int]:
@@ -432,6 +460,8 @@ def build_context(public_dir: Path, env: dict[str, str]) -> dict[str, Any]:
         ):
             if value:
                 software_versions[key] = str(value)
+
+    environment = strip_version_duplicates(environment, software_versions)
 
     retention_days = run_summary.get("retention_days") or manifest.get("retention_days") or manifest.get("keep") or 7
     try:

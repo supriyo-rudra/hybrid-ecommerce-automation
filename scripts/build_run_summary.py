@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -175,6 +176,38 @@ def environment_dict(report_dir: Path) -> dict[str, str]:
                 result[name] = text
     result.pop("Executable", None)
     return result
+
+
+def _normalized_version_key(name: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "", str(name).lower())
+    if key.endswith("version") and len(key) > len("version"):
+        key = key[: -len("version")]
+    return key
+
+
+def strip_version_duplicates(
+    environment: dict[str, str], software_versions: dict[str, str]
+) -> dict[str, str]:
+    """Keep test configuration in Environment and versions in Software Versions.
+
+    Drops environment entries whose name matches a software version key
+    (case/punctuation insensitive, optional "Version" suffix) or whose value
+    exactly matches a software version.
+    """
+    software_keys = {
+        _normalized_version_key(k) for k in software_versions if str(k).strip()
+    }
+    software_values = {
+        str(v).strip().lower() for v in software_versions.values() if str(v).strip()
+    }
+    filtered: dict[str, str] = {}
+    for key, value in environment.items():
+        if _normalized_version_key(key) in software_keys:
+            continue
+        if str(value).strip().lower() in software_values:
+            continue
+        filtered[key] = value
+    return filtered
 
 
 def store_metadata_by_run(store_dir: Path | None) -> dict[str, dict[str, Any]]:
@@ -436,7 +469,7 @@ def build_summary(
         retries = int(data.get("retry") or 0)
 
     # Software versions: collected versions file merged in CI, with environment fallback.
-    environment = environment_dict(report_dir)
+    raw_environment = environment_dict(report_dir)
     software_versions: dict[str, str] = {}
     if software_file and software_file.is_file():
         loaded = read_json(software_file)
@@ -445,13 +478,16 @@ def build_summary(
                 if value not in (None, ""):
                     software_versions[str(key)] = str(value)
     fallback_versions = {
-        "Python": environment.get("Python", ""),
-        "pytest": environment.get("Pytest", ""),
-        "OS": environment.get("OS", ""),
+        "Python": raw_environment.get("Python", ""),
+        "pytest": raw_environment.get("Pytest", ""),
+        "OS": raw_environment.get("OS", ""),
     }
     for key, value in fallback_versions.items():
         if value:
             software_versions.setdefault(key, value)
+    # Environment/Test Configuration holds only configuration details; version
+    # entries live under Software Versions so they are not shown twice.
+    environment = strip_version_duplicates(raw_environment, software_versions)
 
     # History metadata / archive store metadata keyed by run number.
     history_meta_doc = as_dict(read_json(report_dir / "history" / "run-metadata.json"))
@@ -696,7 +732,7 @@ def build_summary(
         "sha": env_value(env, "SHA", "GITHUB_SHA")[:8],
         "actor": env_value(env, "ACTOR", "GITHUB_ACTOR"),
         "repository": repo,
-        "runner_os": environment.get("OS", software_versions.get("OS", "")),
+        "runner_os": raw_environment.get("OS") or software_versions.get("OS", ""),
         "run_started_at": run_started_at,
         "test_started_at": iso_utc(summary_start),
         "test_finished_at": iso_utc(summary_stop),

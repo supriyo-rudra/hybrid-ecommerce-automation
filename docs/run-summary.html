@@ -533,6 +533,29 @@
           (mono ? " mono" : "") + '">' + (valueHtml || "—") + "</div></div>";
       }
 
+      function normVersionKey(name) {
+        var key = String(name == null ? "" : name).toLowerCase().replace(/[^a-z0-9]+/g, "");
+        if (key.length > 7 && key.slice(-7) === "version") key = key.slice(0, -7);
+        return key;
+      }
+
+      function stripVersionDuplicates(env, versions) {
+        var keys = {};
+        var values = {};
+        Object.keys(versions || {}).forEach(function (k) {
+          keys[normVersionKey(k)] = true;
+          var v = String(versions[k] == null ? "" : versions[k]).trim().toLowerCase();
+          if (v) values[v] = true;
+        });
+        var out = {};
+        Object.keys(env || {}).forEach(function (k) {
+          var v = String(env[k] == null ? "" : env[k]).trim().toLowerCase();
+          if (keys[normVersionKey(k)] || values[v]) return;
+          out[k] = env[k];
+        });
+        return out;
+      }
+
       function render(summary, manifest) {
         var root = document.getElementById("root");
         var runsManifest = manifest && Array.isArray(manifest.runs) ? manifest.runs : [];
@@ -607,9 +630,12 @@
         var software = run.software_versions && Object.keys(run.software_versions).length
           ? run.software_versions
           : ((!viewingArchived && summary && summary.software_versions) || {});
-        var environment = run.environment && Object.keys(run.environment).length
-          ? run.environment
-          : ((!viewingArchived && current && current.environment) || {});
+        var environment = stripVersionDuplicates(
+          run.environment && Object.keys(run.environment).length
+            ? run.environment
+            : ((!viewingArchived && current && current.environment) || {}),
+          software
+        );
         var links = run.links && Object.keys(run.links).length
           ? run.links
           : ((!viewingArchived && summary && summary.links) || {});

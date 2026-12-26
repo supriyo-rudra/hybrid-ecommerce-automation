@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime, timedelta, timezone
@@ -178,6 +179,33 @@ def read_environment(report_dir: Path) -> dict[str, str]:
     return result
 
 
+def _normalized_version_key(name: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "", str(name).lower())
+    if key.endswith("version") and len(key) > len("version"):
+        key = key[: -len("version")]
+    return key
+
+
+def strip_version_duplicates(
+    environment: dict[str, str], software_versions: dict[str, str]
+) -> dict[str, str]:
+    """Drop environment entries that duplicate a Software Versions entry."""
+    software_keys = {
+        _normalized_version_key(k) for k in software_versions if str(k).strip()
+    }
+    software_values = {
+        str(v).strip().lower() for v in software_versions.values() if str(v).strip()
+    }
+    filtered: dict[str, str] = {}
+    for key, value in environment.items():
+        if _normalized_version_key(key) in software_keys:
+            continue
+        if str(value).strip().lower() in software_values:
+            continue
+        filtered[key] = value
+    return filtered
+
+
 def read_suites(report_dir: Path) -> list[dict[str, Any]]:
     raw = read_json(report_dir / "widgets" / "suites.json")
     items = raw.get("items") if isinstance(raw, dict) else None
@@ -226,7 +254,7 @@ def report_fallback_metadata(report_dir: Path) -> dict[str, Any]:
         "run_started_at": iso_utc(started) if started else "",
         "test_started_at": iso_utc(started) if started else "",
         "suites": read_suites(report_dir),
-        "environment": environment,
+        "environment": strip_version_duplicates(environment, software),
         "software_versions": software,
         "report_name": str(summary.get("reportName") or ""),
     }
@@ -254,6 +282,9 @@ def build_metadata(
         meta["status"] = derive_status(meta["statistic"], current.get("status"))
         meta["archived_at"] = iso_utc(now_dt)
         meta["retention_days"] = display_days(retention_days)
+        meta["environment"] = strip_version_duplicates(
+            as_dict(meta.get("environment")), as_dict(meta.get("software_versions"))
+        )
         # Keep the most important fields first for readability.
         return meta
 
@@ -328,7 +359,9 @@ def build_metadata(
         "failed_tests_total": 0,
         "slowest_tests": [],
         "tag_breakdown": [],
-        "environment": report_meta.get("environment", {}),
+        "environment": strip_version_duplicates(
+            as_dict(report_meta.get("environment")), software
+        ),
         "software_versions": software,
         "retention_days": display_days(retention_days),
         "legacy": False,
@@ -386,6 +419,10 @@ def enrich_legacy_metadata(meta: dict[str, Any], run_dir: Path) -> dict[str, Any
     for key, value in as_dict(fallback.get("software_versions")).items():
         software.setdefault(key, value)
     enriched["software_versions"] = software
+    # Clean up legacy records that stored version fields in both sections.
+    enriched["environment"] = strip_version_duplicates(
+        as_dict(enriched.get("environment")), as_dict(software)
+    )
     enriched.setdefault("failed_tests", [])
     enriched.setdefault("failed_tests_total", 0)
     enriched.setdefault("slowest_tests", [])

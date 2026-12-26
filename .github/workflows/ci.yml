@@ -378,8 +378,6 @@ jobs:
 
       - name: Archive previous Allure reports (last 7 runs with IDs)
         if: steps.generate.outputs.generated == 'true'
-        env:
-          RUN_STARTED_AT: ${{ github.run_started_at }}
         run: |
           python3 scripts/allure_archive.py \
             --report-dir public/allure \

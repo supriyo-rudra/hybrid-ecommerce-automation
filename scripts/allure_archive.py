@@ -87,12 +87,22 @@ def build_metadata(env: dict[str, str], report_dir: Path, keep: int) -> dict[str
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     stats = summary.get("statistic") if isinstance(summary, dict) else {}
     time_info = summary.get("time") if isinstance(summary, dict) else {}
+    if not isinstance(stats, dict):
+        stats = {}
+    status = summary.get("status") if isinstance(summary, dict) else None
+    if not status or status == "unknown":
+        if (stats.get("failed") or 0) + (stats.get("broken") or 0) > 0:
+            status = "failed"
+        elif (stats.get("total") or 0) > 0:
+            status = "passed"
+        else:
+            status = "unknown"
     return {
         "run_number": run_number_value,
         "run_id": run_id,
         "run_attempt": env_value(env, "RUN_ATTEMPT", "GITHUB_RUN_ATTEMPT", "1"),
         "run_url": str(run_url),
-        "run_started_at": env.get("RUN_STARTED_AT", ""),
+        "run_started_at": env.get("RUN_STARTED_AT", "") or now,
         "event": env_value(env, "EVENT_NAME", "GITHUB_EVENT_NAME"),
         "branch": env_value(env, "REF_NAME", "GITHUB_REF_NAME"),
         "sha": env_value(env, "SHA", "GITHUB_SHA")[:8],
@@ -101,8 +111,8 @@ def build_metadata(env: dict[str, str], report_dir: Path, keep: int) -> dict[str
         "repository": repo,
         "archived_at": now,
         "keep": keep,
-        "statistic": stats if isinstance(stats, dict) else {},
-        "status": summary.get("status", "unknown") if isinstance(summary, dict) else "unknown",
+        "statistic": stats,
+        "status": status,
         "duration_ms": time_info.get("duration", 0) if isinstance(time_info, dict) else 0,
     }
 
@@ -176,20 +186,28 @@ def archive_reports(report_dir: Path, store_dir: Path, keep: int, env: dict[str,
         summary = read_json(kept_dir / "widgets" / "summary.json") or {}
         stats = summary.get("statistic") if isinstance(summary, dict) else {}
         time_info = summary.get("time") if isinstance(summary, dict) else {}
+        if not isinstance(stats, dict):
+            stats = {}
+        entry_status = stored_meta.get("status") or "unknown"
+        if entry_status == "unknown":
+            if (stats.get("failed") or 0) + (stats.get("broken") or 0) > 0:
+                entry_status = "failed"
+            elif (stats.get("total") or 0) > 0:
+                entry_status = "passed"
         entry = {
             "run_number": stored_meta.get("run_number", int(run_number) if run_number.isdigit() else run_number),
             "run_id": stored_meta.get("run_id", ""),
             "run_attempt": stored_meta.get("run_attempt", "1"),
             "run_url": stored_meta.get("run_url", ""),
-            "run_started_at": stored_meta.get("run_started_at", ""),
+            "run_started_at": stored_meta.get("run_started_at", "") or stored_meta.get("archived_at", ""),
             "event": stored_meta.get("event", ""),
             "branch": stored_meta.get("branch", ""),
             "sha": stored_meta.get("sha", ""),
             "actor": stored_meta.get("actor", ""),
             "workflow": stored_meta.get("workflow", ""),
             "archived_at": stored_meta.get("archived_at", ""),
-            "status": summary.get("status", stored_meta.get("status", "unknown")) if isinstance(summary, dict) else stored_meta.get("status", "unknown"),
-            "statistic": stats if isinstance(stats, dict) else (stored_meta.get("statistic") or {}),
+            "status": entry_status,
+            "statistic": stats if stats else (stored_meta.get("statistic") or {}),
             "duration_ms": time_info.get("duration", 0) if isinstance(time_info, dict) else stored_meta.get("duration_ms", 0),
             "archive_path": f"archive/{run_number}/index.html",
         }

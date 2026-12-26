@@ -240,7 +240,7 @@ Open the Allure report and click **Previous Runs** in the left sidebar (or go di
 
 - **Run #** (GitHub Actions run number) and **Actions run ID** (clickable link to the workflow run)
 - PASS/FAIL result, passed/total test counts (plus failed/broken/skipped), trigger and short commit SHA
-- Run start time and an **Open report** button that loads that run's complete archived Allure report
+- Run timestamp and an **Open report** button that loads that run's complete archived Allure report
 
 Each run's full report is archived at `allure/archive/<run_number>/` and described by `allure/archive/runs.json`. The archive store is persisted in the Actions cache `allure-runs-<run_id>-<run_attempt>` and pruned to the newest 7 runs on every build (the cache keeps a copy of the archived reports, and `public/allure/archive/` is rebuilt from it before deploy). Archived reports receive the latest `docs/` helpers, so **Documentation** and **Previous Runs** keep working while browsing older reports.
 

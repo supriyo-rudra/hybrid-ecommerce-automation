@@ -259,8 +259,22 @@ jobs:
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository (for docs/)
+      - name: Checkout repository (for docs/ and scripts/)
         uses: actions/checkout@v4
+
+      - name: Restore Allure history (last 7 runs)
+        id: restore-history
+        uses: actions/cache/restore@v4
+        with:
+          path: allure-history
+          key: allure-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            allure-history-
+
+      - name: Setup Python for report helper scripts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
       - name: Download all artifacts
         continue-on-error: true
@@ -268,7 +282,7 @@ jobs:
         with:
           path: artifacts
 
-      - name: Merge Allure results & collect HTML reports
+      - name: Merge Allure results, seed history & collect HTML reports
         run: |
           mkdir -p allure-results public
           if [ -d artifacts ]; then
@@ -278,7 +292,28 @@ jobs:
             cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
             cp artifacts/bdd-pytest-reports/*.html public/ 2>/dev/null || true
           fi
-          echo "Merged Allure result files: $(ls -1 allure-results | wc -l)"
+          echo "Merged Allure result files: $(find allure-results -maxdepth 1 -name '*-result.json' | wc -l) result(s)"
+
+          if [ -d allure-history ] && [ -n "$(ls -A allure-history 2>/dev/null)" ]; then
+            mkdir -p allure-results/history
+            cp -a allure-history/. allure-results/history/
+            echo "Restored previous Allure history: $(ls -1 allure-history | tr '\n' ' ')"
+          else
+            echo "No previous Allure history found — this run starts a new trend."
+          fi
+
+          # Executor metadata labels each trend point with its GitHub Actions run number/name.
+          cat > allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}",
+            "buildOrder": ${GITHUB_RUN_NUMBER},
+            "buildName": "Run #${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})",
+            "buildUrl": "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}",
+            "reportName": "Run #${GITHUB_RUN_NUMBER}"
+          }
+          EOF
 
       - name: Setup Java for Allure CLI
         uses: actions/setup-java@v4
@@ -287,16 +322,27 @@ jobs:
           java-version: "17"
 
       - name: Generate Allure HTML report
+        id: generate
         env:
           ALLURE_VERSION: "2.46.2"
         run: |
-          if [ -n "$(ls -A allure-results 2>/dev/null)" ]; then
+          if find allure-results -maxdepth 1 -name '*-result.json' -print -quit | grep -q .; then
             curl -fsSL "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz" \
               | tar -xz -C /tmp
             "/tmp/allure-${ALLURE_VERSION}/bin/allure" generate allure-results -o public/allure --clean
+            echo "generated=true" >> "$GITHUB_OUTPUT"
           else
+            echo "generated=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
           fi
+
+      - name: Trim Allure history to last 7 runs & persist for next run
+        if: steps.generate.outputs.generated == 'true'
+        run: |
+          python3 scripts/allure_history.py \
+            --history-dir public/allure/history \
+            --keep 7 \
+            --save-to allure-history
 
       - name: Embed Project Documentation into Allure sidebar & Pages
         run: |
@@ -374,6 +420,14 @@ jobs:
           path: public
           overwrite: true
 
+      - name: Save Allure history cache (last 7 runs)
+        if: steps.generate.outputs.generated == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: allure-history
+          key: allure-history-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -394,3 +448,40 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  notify-email:
+    name: Email QA Report
+    needs: [api-pytest, newman-api, ui-pytest, bdd-pytest, build-report, deploy-pages]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (for scripts/)
+        uses: actions/checkout@v4
+
+      - name: Setup Python for report helper scripts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download combined QA report
+        if: needs.build-report.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: combined-qa-report
+          path: public
+
+      - name: Send QA report email
+        env:
+          # Required secrets: SMTP_USERNAME, SMTP_PASSWORD, MAIL_TO
+          # Optional secrets/vars: MAIL_FROM, MAIL_SUBJECT_PREFIX, vars.SMTP_HOST, vars.SMTP_PORT, vars.PAGES_BASE_URL
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_SUBJECT_PREFIX: ${{ vars.MAIL_SUBJECT_PREFIX }}
+          PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 scripts/send_report_email.py --public-dir public

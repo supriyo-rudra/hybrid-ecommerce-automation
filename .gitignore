@@ -14,6 +14,7 @@ venv/
 # Test Reports & Artifacts
 reports/
 allure-results/
+allure-history/
 allure-report/
 test-results/
 *.log

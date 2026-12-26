@@ -104,7 +104,10 @@ Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI �
 
 ```text
 hybrid-ecommerce-automation/
-├── .github/workflows/ci.yml    # 6-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages
+├── .github/workflows/ci.yml    # 7-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages, Email
+├── scripts/
+│   ├── allure_history.py       # Caps Allure history (trend + per-test) to the last 7 runs
+│   └── send_report_email.py    # Sends the post-run summary email + zipped combined report
 ├── docs/
 │   ├── documentation-injector.js # Injects "Documentation" tab into Allure 2.46.2 sidebar
 │   └── index.html              # Full verbose technical docs (light/dark themes)
@@ -215,4 +218,38 @@ Jobs executed:
 2. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
 3. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
 4. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
-5. **`publish-report`** (`main` non-PR) — merges all Allure results via Allure CLI `2.46.2` on Java 17, injects the **Documentation** sidebar tab, builds `index.html`, uploads `combined-qa-report`, and deploys live to GitHub Pages.
+5. **`build-report`** (`main` non-PR) — restores the Allure history cache (last 7 runs), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims & saves the history, injects the **Documentation** sidebar tab, builds `index.html`, and uploads `combined-qa-report`
+6. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
+7. **`notify-email`** (`main` non-PR, `always()`) — emails the run summary (pass/fail, suite results, duration, last-7-run trend) with the combined reports attached as `qa-reports-run-<N>.zip` (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
+
+### Allure History (Last 7 Runs)
+
+Every report build seeds `allure-results/history/` from the previous report's history and after generation caps every history file to the **last 7 runs**:
+
+- `history-trend.json`, `duration-trend.json`, `categories-trend.json`, `retry-trend.json` — newest-first run summaries shown in the Allure **Trends** graphs and sidebar
+- `history.json` — per-test status history (each test keeps at most its last 7 results)
+
+The trimmed history is stored in the GitHub Actions cache (`allure-history-<run_id>-<run_attempt>`) and restored on the next run; `allure-results/executor.json` labels each trend point with its **Run #** and GitHub Actions link. The cache is refreshed by every push and nightly run (GitHub evicts caches unused for 7 days), and history starts fresh if the cache is ever evicted.
+
+### Email Report Notifications
+
+`notify-email` sends an HTML + plain-text email after each `main` / nightly / manual run (including failed runs) using only Python's standard library (`scripts/send_report_email.py`). Add these **Repository → Settings → Secrets and variables → Actions** entries:
+
+| Type | Name | Required | Value / example |
+| :--- | :--- | :---: | :--- |
+| Secret | `SMTP_USERNAME` | ✅ | Gmail address used to send, e.g. `you@gmail.com` |
+| Secret | `SMTP_PASSWORD` | ✅ | Gmail **App Password** (16 chars; requires 2-Step Verification) |
+| Secret | `MAIL_TO` | ✅ | Recipient(s), comma-separated: `you@gmail.com, qa@team.com` |
+| Secret | `MAIL_FROM` | — | From address (defaults to `SMTP_USERNAME`) |
+| Variable | `SMTP_HOST` | — | Defaults to `smtp.gmail.com` |
+| Variable | `SMTP_PORT` | — | Defaults to `465` (SSL); any other port uses STARTTLS |
+| Variable | `MAIL_SUBJECT_PREFIX` | — | Defaults to `[QA]` |
+| Variable | `PAGES_BASE_URL` | — | Defaults to the derived `https://<owner>.github.io/<repo>/` |
+
+> Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). Attachments larger than **20 MB** are skipped and replaced by the workflow artifact link, and if secrets are missing the job logs a warning instead of failing.
+
+Preview the email locally without sending anything:
+
+```bash
+python3 scripts/send_report_email.py --public-dir public --dry-run --preview-out qa_email_preview.html
+```

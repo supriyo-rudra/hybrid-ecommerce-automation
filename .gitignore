@@ -20,6 +20,7 @@ test-results/
 *.png
 *.html
 !postman/**/*.html
+!docs/**/*.html
 
 # Node / Newman
 node_modules/

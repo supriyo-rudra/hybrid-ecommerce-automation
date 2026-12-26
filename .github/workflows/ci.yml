@@ -187,6 +187,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout repository (for docs/)
+        uses: actions/checkout@v4
+
       - name: Download all artifacts
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -222,6 +225,30 @@ jobs:
             echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
           fi
 
+      - name: Embed Project Documentation into Allure sidebar & Pages
+        run: |
+          if [ -d docs ]; then
+            mkdir -p public/docs
+            cp -r docs/* public/docs/
+          fi
+          if [ -f public/allure/index.html ] && [ -d docs ]; then
+            mkdir -p public/allure/docs
+            cp -r docs/* public/allure/docs/
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("public/allure/index.html")
+          html = p.read_text(encoding="utf-8")
+          tag = '<script defer src="./docs/documentation-injector.js"></script>'
+          if tag not in html:
+              if "</body>" in html:
+                  html = html.replace("</body>", f"    {tag}\n</body>", 1)
+              else:
+                  html = html + "\n" + tag + "\n"
+              p.write_text(html, encoding="utf-8")
+          print("Injected Documentation sidebar script into public/allure/index.html")
+          PY
+          fi
+
       - name: Build GitHub Pages index page
         run: |
           cat > public/index.html <<'EOF'
@@ -245,7 +272,9 @@ jobs:
             <p>Latest reports published from GitHub Actions for <strong>supriyo-rudra/hybrid-ecommerce-automation</strong>.</p>
             <ul>
           EOF
-          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI)</a></li>' >> public/index.html || true
+          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + Sidebar Docs)</a></li>' >> public/index.html || true
+          [ -f public/allure/docs/index.html ] && echo '<li><a href="./allure/#documentation">Project Documentation (Inside Allure Sidebar)</a></li>' >> public/index.html || true
+          [ -f public/docs/index.html ] && echo '<li><a href="./docs/">Project Documentation (Standalone Page)</a></li>' >> public/index.html || true
           [ -f public/pytest_api_report.html ] && echo '<li><a href="./pytest_api_report.html">Pytest API HTML Report</a></li>' >> public/index.html || true
           [ -f public/pytest_ui_chrome.html ] && echo '<li><a href="./pytest_ui_chrome.html">Pytest UI &amp; E2E Report (Chrome)</a></li>' >> public/index.html || true
           [ -f public/pytest_ui_firefox.html ] && echo '<li><a href="./pytest_ui_firefox.html">Pytest UI &amp; E2E Report (Firefox)</a></li>' >> public/index.html || true

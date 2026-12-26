@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project Documentation — Hybrid UI + API E-Commerce Automation Framework</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f8fafc;
+    --bg-card: #ffffff;
+    --bg-code: #0f172a;
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --text-muted: #64748b;
+    --border: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --accent: #0f766e;
+    --accent-soft: #f0fdfa;
+    --accent-badge: #ccfbf1;
+    --accent-text: #0f766e;
+    --warn-bg: #fffbeb;
+    --warn-border: #d97706;
+    --warn-text: #92400e;
+    --info-bg: #eff6ff;
+    --info-border: #2563eb;
+    --info-text: #1e40af;
+    --inline-code-bg: #f1f5f9;
+    --inline-code-text: #0f172a;
+    --th-bg: #0f172a;
+    --th-text: #ffffff;
+    --stripe: #f8fafc;
+    --toc-active: #ccfbf1;
+    --svg-box-light: #f8fafc;
+    --svg-line: #475569;
+  }
+
+  html[data-theme="dark"] {
+    --bg: #0b1120;
+    --bg-soft: #111827;
+    --bg-card: #0f172a;
+    --bg-code: #020617;
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --border-soft: #1e293b;
+    --accent: #2dd4bf;
+    --accent-soft: rgba(15, 118, 110, 0.2);
+    --accent-badge: rgba(45, 212, 191, 0.16);
+    --accent-text: #5eead4;
+    --warn-bg: rgba(180, 83, 9, 0.16);
+    --warn-border: #f59e0b;
+    --warn-text: #fcd34d;
+    --info-bg: rgba(37, 99, 235, 0.16);
+    --info-border: #60a5fa;
+    --info-text: #bfdbfe;
+    --inline-code-bg: #1e293b;
+    --inline-code-text: #f1f5f9;
+    --th-bg: #1e293b;
+    --th-text: #f8fafc;
+    --stripe: #0f172a;
+    --toc-active: rgba(45, 212, 191, 0.16);
+    --svg-box-light: #0f172a;
+    --svg-line: #94a3b8;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  /* Left sticky documentation TOC */
+  .toc {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-soft);
+    border-right: 1px solid var(--border-soft);
+    padding: 20px 14px 28px;
+  }
+
+  .toc-brand {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: var(--accent-text);
+    margin-bottom: 4px;
+  }
+
+  .toc-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-strong);
+    margin: 0 0 12px;
+    line-height: 1.25;
+  }
+
+  .toc-controls {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .toc-btn {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 8px;
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+  }
+
+  .toc-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .toc nav a {
+    display: block;
+    padding: 6px 9px;
+    margin-bottom: 2px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    text-decoration: none;
+    line-height: 1.35;
+    border-left: 2px solid transparent;
+  }
+
+  .toc nav a:hover {
+    color: var(--text-strong);
+    background: var(--accent-soft);
+  }
+
+  .toc nav a.active {
+    color: var(--accent-text);
+    background: var(--toc-active);
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+
+  .toc-meta {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  /* Main content */
+  main {
+    padding: 32px 44px 72px;
+    max-width: 1080px;
+  }
+
+  .hero {
+    background: linear-gradient(145deg, #0f172a 0%, #132a3e 58%, #0f4c5c 100%);
+    color: #f8fafc;
+    border-radius: 14px;
+    padding: 28px 32px;
+    margin-bottom: 28px;
+    border: 1px solid rgba(94, 234, 212, 0.2);
+  }
+
+  .hero-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #5eead4;
+    background: rgba(15, 118, 110, 0.35);
+    border: 1px solid rgba(94, 234, 212, 0.35);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  .hero h1 {
+    margin: 0 0 10px;
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.4px;
+    color: #ffffff;
+  }
+
+  .hero p {
+    margin: 0 0 18px;
+    font-size: 14.5px;
+    color: #cbd5e1;
+    max-width: 820px;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+  }
+
+  .kpi {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+
+  .kpi-num {
+    font-size: 22px;
+    font-weight: 800;
+    color: #5eead4;
+    line-height: 1.1;
+  }
+
+  .kpi-label {
+    font-size: 12px;
+    color: #cbd5e1;
+    margin-top: 3px;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
+
+  .pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 3px 9px;
+    border-radius: 6px;
+  }
+
+  section {
+    scroll-margin-top: 18px;
+    margin-bottom: 34px;
+  }
+
+  .sec-tag {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: var(--accent-text);
+    background: var(--accent-badge);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+  }
+
+  h2 {
+    margin: 0 0 12px;
+    font-size: 21px;
+    font-weight: 800;
+    color: var(--text-strong);
+    padding-bottom: 7px;
+    border-bottom: 2px solid var(--accent);
+    letter-spacing: -0.2px;
+  }
+
+  h3 {
+    margin: 18px 0 8px;
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
+  h4 {
+    margin: 12px 0 5px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-strong);
+  }
+
+  p { margin: 0 0 10px; }
+
+  ul, ol {
+    margin: 4px 0 12px;
+    padding-left: 22px;
+  }
+
+  li { margin-bottom: 4px; }
+
+  a { color: var(--accent-text); }
+
+  code {
+    font-family: "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", monospace;
+    font-size: 12.2px;
+    background: var(--inline-code-bg);
+    color: var(--inline-code-text);
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-soft);
+  }
+
+  pre {
+    background: var(--bg-code);
+    color: #e2e8f0;
+    font-family: "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 14px 16px;
+    border-radius: 9px;
+    overflow-x: auto;
+    border: 1px solid #1e293b;
+    margin: 8px 0 14px;
+  }
+
+  pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0 16px;
+    font-size: 12.8px;
+    line-height: 1.48;
+  }
+
+  th {
+    background: var(--th-bg);
+    color: var(--th-text);
+    text-align: left;
+    font-weight: 600;
+    padding: 8px 10px;
+    border: 1px solid var(--th-bg);
+  }
+
+  td {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td { background: var(--stripe); }
+
+  .table-wrap { overflow-x: auto; }
+
+  .diagram-box {
+    background: var(--svg-box-light);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin: 12px 0 16px;
+    overflow-x: auto;
+  }
+
+  .callout {
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    padding: 12px 16px;
+    margin: 12px 0 16px;
+    font-size: 13.2px;
+  }
+
+  .callout-warn {
+    background: var(--warn-bg);
+    border-left-color: var(--warn-border);
+  }
+
+  .callout-info {
+    background: var(--info-bg);
+    border-left-color: var(--info-border);
+  }
+
+  .callout-title {
+    font-weight: 700;
+    color: var(--accent-text);
+    margin-bottom: 4px;
+  }
+
+  .callout-warn .callout-title { color: var(--warn-text); }
+  .callout-info .callout-title { color: var(--info-text); }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin: 10px 0 16px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 14px 16px;
+  }
+
+  .card h4 {
+    margin: 0 0 6px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .badge-marker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0f4c5c;
+    background: #e0f2fe;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin: 1px 2px 1px 0;
+  }
+
+  html[data-theme="dark"] .badge-marker {
+    color: #bae6fd;
+    background: rgba(14, 116, 144, 0.35);
+  }
+
+  .badge-ok {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #065f46;
+    background: #d1fae5;
+    padding: 1px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  html[data-theme="dark"] .badge-ok {
+    color: #6ee7b7;
+    background: rgba(6, 95, 70, 0.45);
+  }
+
+  .badge-na {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    background: #e2e8f0;
+    padding: 1px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .job-card {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 0 9px 9px 0;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    background: var(--bg-card);
+  }
+
+  .job-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .job-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--text-strong);
+  }
+
+  .job-meta {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border-soft); }
+    main { padding: 20px 18px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <aside class="toc">
+    <div class="toc-brand">Project Documentation</div>
+    <h1 class="toc-title">Hybrid E-Commerce Automation</h1>
+    <div class="toc-controls">
+      <button type="button" class="toc-btn" id="themeToggle">Toggle Theme</button>
+      <a class="toc-btn" href="../" target="_top">Reports Hub</a>
+    </div>
+    <nav id="tocNav">
+      <a href="#overview">1. Overview &amp; Goals</a>
+      <a href="#testing-types">2. Testing Types Covered</a>
+      <a href="#architecture">3. System Architecture</a>
+      <a href="#hybrid-flow">4. Hybrid E2E Lifecycle Flow</a>
+      <a href="#structure">5. Repository File Breakdown</a>
+      <a href="#config-pytest">6. Config &amp; Pytest Hooks</a>
+      <a href="#api-layer">7. API Layer &amp; 14 API Tests</a>
+      <a href="#ui-layer">8. POM Layer &amp; 7 UI/E2E Tests</a>
+      <a href="#newman">9. Postman / Newman &amp; DDT</a>
+      <a href="#docker">10. Docker &amp; Compose Setup</a>
+      <a href="#cicd">11. CI/CD Pipelines (Verbose)</a>
+      <a href="#hardening">12. Hardening, Troubleshooting &amp; Quick Start</a>
+    </nav>
+    <div class="toc-meta">
+      <strong>Repository:</strong><br>
+      <a href="https://github.com/supriyo-rudra/hybrid-ecommerce-automation" target="_blank" rel="noopener">supriyo-rudra/hybrid-ecommerce-automation</a><br><br>
+      <strong>Target System:</strong><br>
+      automationexercise.com<br><br>
+      <strong>Daily Schedule:</strong><br>
+      02:30 UTC / 08:00 AM IST
+    </div>
+  </aside>
+
+  <main>
+
+    <!-- HERO -->
+    <div class="hero">
+      <div class="hero-badge">Complete Verbose Technical Reference · Live Inside Allure</div>
+      <h1>Hybrid UI + API E-Commerce Automation Framework</h1>
+      <p>
+        End-to-end documentation explaining every layer, design decision, test suite, testing methodology,
+        Docker container configuration, and GitHub Actions CI/CD pipeline powering
+        <strong>hybrid-ecommerce-automation</strong>.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-num">14</div>
+          <div class="kpi-label">Pytest REST API tests<br>(schema, CRUD, 4xx, 405)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">7</div>
+          <div class="kpi-label">Selenium UI &amp; Hybrid<br>E2E tests (Chrome + Firefox)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">23</div>
+          <div class="kpi-label">Postman / Newman reqs<br>(14 CRUD + 9 CSV DDT)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">5</div>
+          <div class="kpi-label">GitHub Actions jobs<br>(parallel + Pages deploy)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">0</div>
+          <div class="kpi-label"><code>time.sleep()</code> calls<br>(explicit waits only)</div>
+        </div>
+      </div>
+      <div class="pill-row">
+        <span class="pill">Python 3.12</span>
+        <span class="pill">Pytest 8.3.4 + pytest-xdist</span>
+        <span class="pill">Selenium WebDriver 4.27.1 (POM)</span>
+        <span class="pill">Requests 2.32.3 + jsonschema 4.23.0</span>
+        <span class="pill">Postman v2.1 + Newman CLI</span>
+        <span class="pill">Docker &amp; Compose</span>
+        <span class="pill">Allure 2.46.2 + pytest-html</span>
+        <span class="pill">GitHub Actions &amp; Pages</span>
+      </div>
+    </div>
+
+    <!-- 1. OVERVIEW -->
+    <section id="overview">
+      <div class="sec-tag">Section 01</div>
+      <h2>Executive Overview &amp; Engineering Goals</h2>
+      <p>
+        This repository implements a production-style, cross-browser <strong>Hybrid UI + API Test Automation Framework</strong>
+        built against the live e-commerce practice platform <a href="https://automationexercise.com/" target="_blank" rel="noopener">Automation Exercise</a>
+        (Web UI at <code>https://automationexercise.com</code> and REST API at <code>https://automationexercise.com/api</code>).
+      </p>
+      <p>
+        Traditional UI-only test automation suites suffer from two chronic failures: <strong>slow execution</strong> and
+        <strong>cascading flakiness</strong>. When every checkout, logout, or profile test drives the full multi-page
+        registration form in a browser just to create preconditions, a single slow response or UI change in signup breaks
+        unrelated downstream tests.
+      </p>
+      <p>
+        This framework solves that by applying the <strong>Hybrid Testing Pattern</strong>:
+      </p>
+      <ul>
+        <li><strong>Fast API Preconditions:</strong> Pytest's function-scoped <code>test_user</code> fixture provisions a completely unique user over <code>POST /api/createAccount</code> in ~150–300 ms using <code>Faker</code> + a random <code>uuid4</code> email segment.</li>
+        <li><strong>Focused Browser Execution:</strong> Selenium WebDriver (using clean Page Object Model classes) runs only the real user journeys that require a browser—login, search, cart management, checkout, and payment confirmation.</li>
+        <li><strong>Guaranteed Cleanup:</strong> A Python <code>try ... finally</code> block in <code>conftest.py</code> (and inside the API CRUD lifecycle test) always executes <code>DELETE /api/deleteAccount</code> even when an assertion fails mid-test, keeping the target database clean.</li>
+        <li><strong>Parallel-Safe Isolation:</strong> Every worker spawned by <code>pytest-xdist</code> owns its own data and browser session with zero shared mutable state, allowing <code>pytest -n auto</code> for API tests and <code>pytest -n 2</code> for browser tests.</li>
+        <li><strong>Dual API Coverage:</strong> Both code-first Python/Pytest API contract tests and a portable Postman/Newman collection with CSV data-driven iterations are included and executed in CI.</li>
+        <li><strong>Unified Reporting &amp; CI/CD:</strong> Every push, pull request, manual trigger, and nightly schedule (<code>02:30 UTC / 08:00 AM IST</code>) runs API, Newman, Chrome UI, and Firefox UI in parallel, merges all Allure results into a single report with this embedded Documentation tab, embeds base64 failure screenshots into self-contained <code>pytest-html</code> files, and publishes live to GitHub Pages.</li>
+      </ul>
+    </section>
+
+    <!-- 2. TESTING TYPES -->
+    <section id="testing-types">
+      <div class="sec-tag">Section 02</div>
+      <h2>Types of Testing Performed in This Project</h2>
+      <p>
+        The framework covers <strong>12 distinct software testing practices</strong> across API, UI, integration, compatibility,
+        and pipeline layers. The table below maps every testing type to its exact marker, tool, and concrete implementation inside the repository.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:20%;">Testing Type</th>
+              <th style="width:12%;">Status</th>
+              <th style="width:22%;">Where / How Implemented</th>
+              <th>Verbose Description of What Is Verified</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Smoke Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>-m smoke</code> (5 tests)<br>Default <code>Dockerfile CMD</code></td>
+              <td>Fast critical-path health check run first to confirm the app is alive: product catalog schema, brand catalog schema, full user account CRUD lifecycle, valid API-provisioned UI login/logout, and adding/removing a product from the cart.</td>
+            </tr>
+            <tr>
+              <td><strong>Regression Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>-m regression</code><br>Daily cron <code>30 2 * * *</code></td>
+              <td>Comprehensive verification run on every push, PR, and nightly at <strong>08:00 AM IST</strong> (<code>02:30 UTC</code>). Covers all parametrized searches, full user lifecycle, negative auth/validation checks, unsupported HTTP methods (405), invalid UI logins, and end-to-end checkout.</td>
+            </tr>
+            <tr>
+              <td><strong>Functional UI Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>tests/ui/</code> · Selenium POM<br><code>-m ui</code> (7 tests)</td>
+              <td>Validates real browser rendering, form submissions, navigation, modal dialogs (<code>#cartModal</code>), error banner messages, delivery address rendering, cart row state updates, and order confirmation screen text.</td>
+            </tr>
+            <tr>
+              <td><strong>End-to-End (E2E) Hybrid Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>-m e2e</code> (2 tests)<br><code>test_checkout_e2e.py</code><br><code>test_auth_ui.py</code></td>
+              <td>Cross-layer journeys chaining API and UI together: API creates a user → UI logs in → searches <em>"Blue Top"</em> → adds to cart → verifies cart &amp; delivery address match API user data → submits fake card → asserts <code>ORDER PLACED</code> → API deletes user.</td>
+            </tr>
+            <tr>
+              <td><strong>API / REST Integration Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>tests/api/</code> (14 tests)<br><code>postman/</code> (14 reqs)</td>
+              <td>Tests HTTP request/response integration directly against all public REST endpoints: <code>/productsList</code>, <code>/brandsList</code>, <code>/searchProduct</code>, <code>/createAccount</code>, <code>/getUserDetailByEmail</code>, <code>/updateAccount</code>, <code>/verifyLogin</code>, and <code>/deleteAccount</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Contract / JSON Schema Validation</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>src/api/schemas.py</code><br>Newman <code>jsonSchema</code></td>
+              <td>Validates every response payload against strict <strong>Draft-07 JSON Schemas</strong> (<code>PRODUCTS_LIST_SCHEMA</code>, <code>BRANDS_LIST_SCHEMA</code>, <code>USER_DETAIL_SCHEMA</code>, <code>MESSAGE_RESPONSE_SCHEMA</code>), checking required fields, nested objects (<code>category.usertype.usertype</code>), data types, non-empty constraints, and constant <code>responseCode</code> values.</td>
+            </tr>
+            <tr>
+              <td><strong>CRUD / Lifecycle Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>test_user_lifecycle_api.py</code><br>Postman Folder 02</td>
+              <td>Executes a full stateful lifecycle in sequence with persistence verification: <strong>Create</strong> (201) → <strong>Read</strong> (schema &amp; email match) → <strong>Verify Login</strong> (200) → <strong>Update</strong> (change city/state to Hyderabad/Telangana) → <strong>Re-Read</strong> (confirm persisted) → <strong>Delete</strong> (200 cleanup inside <code>finally</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Negative &amp; Boundary Testing</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>tests/api/</code>, <code>tests/ui/</code><br>Postman Folder 03</td>
+              <td>Verifies graceful error handling for missing required fields (<code>search_product</code> omitted → 400; missing email/password combinations → 400), invalid API credentials (→ 404 <em>"User not found!"</em>), and wrong UI login credentials (displays <em>"incorrect"</em> error banner).</td>
+            </tr>
+            <tr>
+              <td><strong>HTTP Method Validation</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>POST /productsList</code><br><code>PUT /brandsList</code><br><code>DELETE /verifyLogin</code></td>
+              <td>Confirms endpoints reject disallowed HTTP verbs with logical JSON <code>responseCode == 405</code> and clear unsupported-method messages rather than crashing with 500 or accidentally mutating data.</td>
+            </tr>
+            <tr>
+              <td><strong>Data-Driven Testing (DDT)</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>@pytest.mark.parametrize</code><br><code>postman/data/search_terms.csv</code></td>
+              <td>Separates test inputs from logic: Pytest parametrizes search keywords (<code>top</code>, <code>tshirt</code>, <code>jean</code>; UI <code>Top</code>, <code>Dress</code>) and missing-param/invalid-login matrices; Newman executes Folder 01 once per row of <code>search_terms.csv</code> (3 iterations / 9 requests).</td>
+            </tr>
+            <tr>
+              <td><strong>Cross-Browser Compatibility</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td>CI Matrix <code>[chrome, firefox]</code><br><code>--browser=chrome|firefox</code></td>
+              <td>Runs the identical 7-test UI/E2E suite on both headless <strong>Google Chrome / Chromium</strong> and <strong>Mozilla Firefox / Firefox ESR</strong> at a consistent <code>1920×1080</code> viewport to detect browser-specific rendering, click, or navigation issues.</td>
+            </tr>
+            <tr>
+              <td><strong>SLA / Response-Time Check</strong></td>
+              <td><span class="badge-ok">Partial</span></td>
+              <td>Postman Folder 01<br><code>APIClient</code> latency logs</td>
+              <td>Postman asserts <code>GET /productsList</code> completes in <code>&lt; 5000ms</code>. <code>APIClient</code> logs elapsed milliseconds for every API call in Pytest (lightweight latency observability, not full load testing).</td>
+            </tr>
+            <tr>
+              <td><strong>Parallel Execution &amp; Isolation</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>pytest-xdist</code><br>(<code>-n auto</code>, <code>-n 2</code>)</td>
+              <td>Validates tests do not share state or depend on execution ordering by distributing API tests across all CPU cores and UI tests across 2 concurrent browser workers using unique <code>uuid4</code> user accounts.</td>
+            </tr>
+            <tr>
+              <td><strong>Load / Stress / Penetration / Accessibility</strong></td>
+              <td><span class="badge-na">Out of Scope</span></td>
+              <td>Not implemented</td>
+              <td>Intentionally excluded against a shared public practice site (<code>automationexercise.com</code>). These would typically be added against a dedicated staging environment using k6/Locust, OWASP ZAP, and axe-core.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. ARCHITECTURE -->
+    <section id="architecture">
+      <div class="sec-tag">Section 03</div>
+      <h2>High-Level System Architecture</h2>
+      <p>
+        The architecture separates test <em>orchestration</em>, <em>execution</em>, <em>abstraction layers</em>, <em>reporting</em>,
+        and <em>publishing</em>. Neither API tests nor UI tests construct raw URLs, duplicate retry loops, or manage report outputs manually—all cross-cutting concerns are centralized.
+      </p>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 820 280" width="100%" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, 'Segoe UI', Arial, sans-serif;">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+          </defs>
+          <!-- Column labels -->
+          <text x="105" y="18" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">EXECUTION SUITES</text>
+          <text x="330" y="18" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">TARGET PLATFORM</text>
+          <text x="545" y="18" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">REPORT ARTIFACTS</text>
+          <text x="730" y="18" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">DELIVERY</text>
+
+          <!-- Left column -->
+          <rect x="16" y="34" width="178" height="58" rx="8" fill="#0f4c5c"/>
+          <text x="105" y="56" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">Pytest API Suite</text>
+          <text x="105" y="72" text-anchor="middle" font-size="9.5" fill="#ccfbf1">APIClient · jsonschema · xdist</text>
+          <text x="105" y="84" text-anchor="middle" font-size="8.5" fill="#99f6e4">14 tests (-n auto -m api)</text>
+
+          <rect x="16" y="108" width="178" height="66" rx="8" fill="#0f766e"/>
+          <text x="105" y="130" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">Pytest UI &amp; Hybrid E2E</text>
+          <text x="105" y="146" text-anchor="middle" font-size="9.5" fill="#ccfbf1">Selenium POM · Chrome &amp; Firefox</text>
+          <text x="105" y="160" text-anchor="middle" font-size="8.5" fill="#99f6e4">7 tests (-n 2 -m ui) + API fixture</text>
+
+          <rect x="16" y="190" width="178" height="56" rx="8" fill="#1e293b"/>
+          <text x="105" y="212" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">Postman + Newman CLI</text>
+          <text x="105" y="228" text-anchor="middle" font-size="9.5" fill="#cbd5e1">3 folders + CSV DDT + SLA</text>
+          <text x="105" y="240" text-anchor="middle" font-size="8.5" fill="#94a3b8">23 requests (run_newman.sh)</text>
+
+          <!-- Target -->
+          <rect x="252" y="70" width="156" height="142" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="2"/>
+          <text x="330" y="98" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">Automation</text>
+          <text x="330" y="114" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">Exercise</text>
+          <rect x="268" y="128" width="124" height="24" rx="5" fill="#ccfbf1"/>
+          <text x="330" y="144" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f766e">REST API (/api/*)</text>
+          <rect x="268" y="160" width="124" height="24" rx="5" fill="#e0f2fe"/>
+          <text x="330" y="176" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f4c5c">Web UI (Cart / Pay)</text>
+          <text x="330" y="201" text-anchor="middle" font-size="8" fill="#475569">HTTP 200 wrapper quirk</text>
+
+          <!-- Reports -->
+          <rect x="464" y="34" width="162" height="58" rx="8" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.3"/>
+          <text x="545" y="56" text-anchor="middle" font-size="11" font-weight="700" fill="#5eead4">Allure Report 2.46.2</text>
+          <text x="545" y="71" text-anchor="middle" font-size="8.8" fill="#cbd5e1">Merged API + Chrome + Firefox</text>
+          <text x="545" y="83" text-anchor="middle" font-size="8.2" fill="#94a3b8">+ Embedded Documentation tab</text>
+
+          <rect x="464" y="108" width="162" height="58" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
+          <text x="545" y="130" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">pytest-html Reports</text>
+          <text x="545" y="145" text-anchor="middle" font-size="8.8" fill="#475569">API · Chrome · Firefox</text>
+          <text x="545" y="157" text-anchor="middle" font-size="8.2" fill="#64748b">Self-contained + base64 PNGs</text>
+
+          <rect x="464" y="182" width="162" height="58" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
+          <text x="545" y="204" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">Newman Reports</text>
+          <text x="545" y="219" text-anchor="middle" font-size="8.8" fill="#475569">newman_report.html (htmlextra)</text>
+          <text x="545" y="231" text-anchor="middle" font-size="8.2" fill="#64748b">2 JUnit XML files</text>
+
+          <!-- Delivery -->
+          <rect x="662" y="66" width="142" height="60" rx="8" fill="#0f172a"/>
+          <text x="733" y="89" text-anchor="middle" font-size="11" font-weight="700" fill="#5eead4">GitHub Pages</text>
+          <text x="733" y="104" text-anchor="middle" font-size="8.8" fill="#e2e8f0">index.html + /allure/</text>
+          <text x="733" y="116" text-anchor="middle" font-size="8.2" fill="#94a3b8">HTTPS enforced (workflow)</text>
+
+          <rect x="662" y="144" width="142" height="56" rx="8" fill="#1e3a5f"/>
+          <text x="733" y="167" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">CI Artifacts</text>
+          <text x="733" y="182" text-anchor="middle" font-size="8.8" fill="#bae6fd">combined-qa-report</text>
+          <text x="733" y="193" text-anchor="middle" font-size="8.2" fill="#93c5fd">+ per-job reports &amp; PNGs</text>
+
+          <!-- Bottom bar -->
+          <rect x="16" y="256" width="788" height="20" rx="5" fill="#e2e8f0"/>
+          <text x="410" y="270" text-anchor="middle" font-size="9" font-weight="600" fill="#1e293b">
+            Runtime: Local Python venv  ·  Docker Compose (shared image + shm_size: 2gb)  ·  GitHub Actions (push · PR · nightly 02:30 UTC / 08:00 IST · manual)
+          </text>
+
+          <!-- Arrows -->
+          <line x1="194" y1="63" x2="250" y2="112" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="194" y1="141" x2="250" y2="141" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="194" y1="218" x2="250" y2="174" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <line x1="408" y1="112" x2="462" y2="63" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="408" y1="141" x2="462" y2="137" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="408" y1="174" x2="462" y2="211" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <line x1="626" y1="63" x2="660" y2="88" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="626" y1="137" x2="660" y2="104" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="626" y1="211" x2="660" y2="174" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="733" y1="126" x2="733" y2="142" stroke="#64748b" stroke-width="1.4" marker-end="url(#arr)"/>
+        </svg>
+      </div>
+
+      <h3>Architectural Layers Explained</h3>
+      <div class="card-grid">
+        <div class="card">
+          <h4>1. Configuration Layer</h4>
+          <p><code>config/settings.py</code> reads environment variables via <code>python-dotenv</code> into an immutable <code>Settings</code> frozen dataclass. Changing URLs, browser, headless mode, timeouts, or retry counts requires zero code changes.</p>
+        </div>
+        <div class="card">
+          <h4>2. API &amp; Contract Layer</h4>
+          <p><code>APIClient</code> manages a persistent <code>requests.Session</code> with 5xx retries, timeouts, and rich JSON error diagnostics. <code>CatalogAPI</code> and <code>UserAPI</code> wrap endpoints cleanly; <code>schemas.py</code> validates Draft-07 contracts.</p>
+        </div>
+        <div class="card">
+          <h4>3. UI Page Object Model (POM)</h4>
+          <p>Six classes inherit from <code>BasePage</code>, keeping locators and DOM interactions isolated from test assertions. Zero <code>time.sleep()</code> calls exist anywhere; all waits use explicit <code>WebDriverWait</code> conditions.</p>
+        </div>
+        <div class="card">
+          <h4>4. Fixtures, Hooks &amp; Data Factory</h4>
+          <p><code>conftest.py</code> registers CLI options, manages WebDriver lifecycle, injects session-scoped API clients and function-scoped <code>test_user</code> accounts, and embeds base64 failure screenshots into Allure and <code>pytest-html</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. HYBRID FLOW -->
+    <section id="hybrid-flow">
+      <div class="sec-tag">Section 04</div>
+      <h2>Hybrid API + UI Execution Lifecycle (Sequence Diagram)</h2>
+      <p>
+        Below is the exact step-by-step execution trace of <code>tests/ui/test_checkout_e2e.py::TestCheckoutE2E::test_place_order_end_to_end</code>,
+        demonstrating how API setup, browser interaction, failure diagnostics, and guaranteed teardown cooperate within a single test run.
+      </p>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 800 225" width="100%" xmlns="http://www.w3.org/2000/svg" style="font-family: -apple-system, 'Segoe UI', Arial, sans-serif;">
+          <defs>
+            <marker id="sa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+            <marker id="sa2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f4c5c"/>
+            </marker>
+          </defs>
+          <!-- Actor headers -->
+          <rect x="40" y="10" width="130" height="32" rx="6" fill="#0f172a"/>
+          <text x="105" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5eead4">Pytest (conftest)</text>
+          <line x1="105" y1="42" x2="105" y2="210" stroke="#94a3b8" stroke-dasharray="4 3"/>
+
+          <rect x="335" y="10" width="130" height="32" rx="6" fill="#0f766e"/>
+          <text x="400" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">REST API (/api/*)</text>
+          <line x1="400" y1="42" x2="400" y2="210" stroke="#94a3b8" stroke-dasharray="4 3"/>
+
+          <rect x="630" y="10" width="130" height="32" rx="6" fill="#0f4c5c"/>
+          <text x="695" y="30" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">Selenium Browser</text>
+          <line x1="695" y1="42" x2="695" y2="210" stroke="#94a3b8" stroke-dasharray="4 3"/>
+
+          <!-- Messages -->
+          <line x1="105" y1="66" x2="397" y2="66" stroke="#0f766e" stroke-width="1.8" marker-end="url(#sa)"/>
+          <text x="252" y="60" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">1. make_user() → POST /createAccount (uuid4 email)</text>
+
+          <line x1="400" y1="90" x2="108" y2="90" stroke="#0f766e" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#sa)"/>
+          <text x="252" y="84" text-anchor="middle" font-size="8.8" fill="#475569">HTTP 200 · JSON responseCode: 201 ("User created!")</text>
+
+          <line x1="105" y1="118" x2="692" y2="118" stroke="#0f4c5c" stroke-width="1.8" marker-end="url(#sa2)"/>
+          <text x="400" y="112" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">2. Open /login → Authenticate → Products → Search "Blue Top" → Add to Cart</text>
+
+          <line x1="105" y1="146" x2="692" y2="146" stroke="#0f4c5c" stroke-width="1.8" marker-end="url(#sa2)"/>
+          <text x="400" y="140" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">3. Cart → Checkout → Assert City/Country → Place Order → Submit fake_card() → Assert ORDER PLACED</text>
+
+          <line x1="695" y1="170" x2="108" y2="170" stroke="#0f4c5c" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#sa2)"/>
+          <text x="400" y="164" text-anchor="middle" font-size="8.8" fill="#475569">Result + (on failure: PNG saved, Allure attached, base64 embedded in pytest-html)</text>
+
+          <line x1="105" y1="198" x2="397" y2="198" stroke="#0f766e" stroke-width="1.8" marker-end="url(#sa)"/>
+          <text x="252" y="192" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">4. finally: DELETE /deleteAccount (guaranteed cleanup, even on failure)</text>
+        </svg>
+      </div>
+
+      <ol>
+        <li><strong>Pre-test setup (API):</strong> <code>test_user</code> invokes <code>make_user()</code> to create a fresh dictionary containing random <code>Faker</code> name/address fields and a collision-proof email (<code>qa.auto.&lt;10-hex-uuid&gt;@example.com</code>). It posts to <code>/createAccount</code>, asserts HTTP <code>200</code> <em>and</em> JSON <code>responseCode == 201</code>, and logs the created email.</li>
+        <li><strong>Browser session creation:</strong> <code>driver</code> fixture reads <code>--browser</code> and <code>--headless</code> flags, configures Chrome or Firefox options at <code>1920×1080</code>, sets <code>page_load_timeout</code>, and yields the driver.</li>
+        <li><strong>Authenticated UI journey:</strong> Using <code>LoginPage</code>, <code>HomePage</code>, <code>ProductsPage</code>, <code>CartPage</code>, and <code>CheckoutPage</code>, the test logs in, navigates with <code>click_and_wait_for_url()</code> (recovering from Google ad overlays or <code>#google_vignette</code> redirects), verifies delivery address fields match the API-created user, submits test card details from <code>fake_card()</code>, and asserts <code>ORDER PLACED</code>.</li>
+        <li><strong>Failure capture hook:</strong> Whenever a test fails during the <code>call</code> phase, <code>pytest_runtest_makereport</code> captures PNG bytes once, writes them to <code>reports/screenshots/</code>, attaches them to Allure, and base64-encodes them directly inside <code>pytest-html</code> so self-contained HTML reports never break external image links.</li>
+        <li><strong>Post-test teardown:</strong> <code>driver.quit()</code> closes the browser, and <code>test_user</code>'s <code>finally</code> block executes a best-effort <code>DELETE /deleteAccount</code> (logging a warning instead of masking the original failure if cleanup encounters a network issue).</li>
+      </ol>
+    </section>
+
+    <!-- 5. STRUCTURE -->
+    <section id="structure">
+      <div class="sec-tag">Section 05</div>
+      <h2>Complete Repository &amp; File-by-File Breakdown</h2>
+      <pre><code>hybrid-ecommerce-automation/
+├── .github/workflows/ci.yml        # 5-job CI/CD pipeline (API, Newman, Chrome, Firefox, Allure + Pages)
+├── docs/
+│   ├── documentation-injector.js   # Injects native "Documentation" tab into Allure 2.46.2 sidebar
+│   └── index.html                  # This verbose technical documentation page (light + dark theme)
+├── config/
+│   ├── __init__.py
+│   └── settings.py                 # Frozen dataclass reading .env / environment variables
+├── conftest.py                     # CLI flags, WebDriver factory, API fixtures, test_user &amp; base64 screenshots
+├── src/
+│   ├── api/
+│   │   ├── client.py               # requests.Session wrapper: retries, timeouts, logging, parse_json()
+│   │   ├── catalog_api.py          # /productsList, /brandsList, /searchProduct service wrapper
+│   │   ├── user_api.py             # Account CRUD + verifyLogin wrapper (shared with conftest.py)
+│   │   └── schemas.py              # 4 Draft-07 JSON Schemas + check_schema() helper
+│   ├── pages/
+│   │   ├── base_page.py            # Explicit waits, ad/vignette cleanup, blank-page warning, safe clicks
+│   │   ├── home_page.py            # Top nav links (Login, Logout, Products, Cart) &amp; logged-in check
+│   │   ├── login_page.py           # data-qa login form + error message lookup
+│   │   ├── products_page.py        # Search bar, results listing, add-to-cart modal actions
+│   │   ├── cart_page.py            # Cart rows, item removal with row-count wait, checkout button
+│   │   └── checkout_page.py        # Delivery address check, comment, payment form, confirmation check
+│   └── utils/
+│       └── data_factory.py         # make_user() (Faker + uuid4) and fake_card()
+├── tests/
+│   ├── api/
+│   │   ├── test_catalog_api.py     # 8 tests: products/brands schema, 3 searches, 400 missing, two 405s
+│   │   └── test_user_lifecycle_api.py  # 6 tests: full CRUD, 404 invalid, 3 missing-param 400s, 405 delete
+│   └── ui/
+│       ├── test_auth_ui.py         # 3 tests: API-provisioned login/logout + 2 invalid logins
+│       ├── test_product_cart_ui.py # 3 tests: Top/Dress search + add/remove cart CRUD
+│       └── test_checkout_e2e.py    # 1 test: full hybrid API-setup -> UI purchase -> API-teardown E2E
+├── postman/
+│   ├── collections/automation_exercise_api.postman_collection.json   # v2.1 collection (3 folders, 14 reqs)
+│   ├── environments/prod.postman_environment.json                    # Base URL + chained runtime variables
+│   ├── data/search_terms.csv                                         # CSV rows: top, tshirt, jean
+│   └── run_newman.sh               # Two-pass runner with global/npx htmlextra resolution &amp; file check
+├── Dockerfile                      # python:3.12-slim + Chromium + Firefox ESR + geckodriver + Newman
+├── docker-compose.yml              # YAML anchor sharing one image across api-tests, ui-tests, newman
+├── .dockerignore                   # Keeps build context minimal (~5.3 KB); excludes .git, .venv, reports, .env
+├── pytest.ini                      # Strict markers, addopts (HTML + Allure), CLI logging format
+├── requirements.txt                # Pinned Python dependencies
+├── .env.example                    # Safe committed config template (.env is gitignored)
+└── README.md                       # Quick-start guide and architecture overview</code></pre>
+    </section>
+
+    <!-- 6. CONFIG & PYTEST -->
+    <section id="config-pytest">
+      <div class="sec-tag">Section 06</div>
+      <h2>Configuration, Markers &amp; Pytest Infrastructure</h2>
+      <p>
+        Runtime configuration is loaded once inside <code>config/settings.py</code> into an immutable <code>Settings</code>
+        dataclass. <code>python-dotenv</code> loads a local <code>.env</code> file if present, while environment variables in Docker
+        or CI override defaults automatically.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:24%;">Env Variable</th><th style="width:28%;">Default Value</th><th>How It Controls the Framework</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>BASE_URL</code></td><td><code>https://automationexercise.com</code></td><td>Web UI root URL stripped of trailing slashes, used by <code>BasePage.open()</code> and vignette recovery.</td></tr>
+            <tr><td><code>API_BASE_URL</code></td><td><code>https://automationexercise.com/api</code></td><td>REST API root URL used by <code>APIClient</code>.</td></tr>
+            <tr><td><code>BROWSER</code></td><td><code>chrome</code></td><td>Default browser (<code>chrome</code> or <code>firefox</code>); overridable via <code>--browser</code> flag.</td></tr>
+            <tr><td><code>HEADLESS</code></td><td><code>true</code></td><td>Parsed with <code>_to_bool()</code> (<code>1/true/yes/y/on</code>); overridable via <code>--headless</code>.</td></tr>
+            <tr><td><code>EXPLICIT_WAIT</code></td><td><code>15</code> (seconds)</td><td>Default timeout passed into <code>WebDriverWait</code> in <code>BasePage.__init__</code>.</td></tr>
+            <tr><td><code>PAGE_LOAD_TIMEOUT</code></td><td><code>30</code> (seconds)</td><td>Passed to <code>driver.set_page_load_timeout()</code> inside <code>_create_driver()</code>.</td></tr>
+            <tr><td><code>API_TIMEOUT</code></td><td><code>15</code> (seconds)</td><td>Per-request HTTP socket timeout applied to every <code>requests.Session</code> call.</td></tr>
+            <tr><td><code>API_RETRIES</code></td><td><code>2</code></td><td>Number of automatic <code>urllib3.Retry</code> attempts for transient 5xx responses.</td></tr>
+            <tr><td><code>SCREENSHOT_DIR</code></td><td><code>reports/screenshots</code></td><td>Relative path under <code>PROJECT_ROOT</code> where failure PNGs are persisted.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3><code>pytest.ini</code> Defaults &amp; Registered Markers</h3>
+      <p>
+        <code>pytest.ini</code> enforces <code>--strict-markers</code> (so any marker typo fails immediately during collection)
+        and configures verbose output (<code>-v</code>), short tracebacks (<code>--tb=short</code>), self-contained HTML reports
+        (<code>--html=reports/pytest_report.html --self-contained-html</code>), Allure raw output (<code>--alluredir=reports/allure-results</code>),
+        and live timestamped <code>INFO</code> CLI logging.
+      </p>
+      <div class="card-grid">
+        <div class="card"><h4><code>smoke</code></h4><p>Fast critical-path verification tests (5 tests across API + UI).</p></div>
+        <div class="card"><h4><code>regression</code></h4><p>Full regression suite including parametrized, negative, 405, and checkout checks.</p></div>
+        <div class="card"><h4><code>api</code></h4><p>Backend REST API contract, schema, and lifecycle tests (14 tests).</p></div>
+        <div class="card"><h4><code>ui</code> / <code>e2e</code></h4><p><code>ui</code>: all 7 Selenium tests. <code>e2e</code>: the 2 hybrid API-setup + UI + API-teardown flows.</p></div>
+      </div>
+
+      <h3>Fixture Scopes in <code>conftest.py</code></h3>
+      <ul>
+        <li><strong>Session-scoped (shared across a worker):</strong> <code>api_client</code>, <code>catalog_api</code>, <code>user_api</code> — reuses TCP/TLS connections via <code>requests.Session</code>, making the 14-test API suite complete in ~3 seconds.</li>
+        <li><strong>Function-scoped (fresh per test):</strong> <code>driver</code> (clean browser instance, guaranteed <code>browser.quit()</code>) and <code>test_user</code> (unique API-created user, guaranteed <code>DELETE</code> in <code>finally</code>).</li>
+      </ul>
+    </section>
+
+    <!-- 7. API LAYER -->
+    <section id="api-layer">
+      <div class="sec-tag">Section 07</div>
+      <h2>API Abstraction Layer, JSON Schemas &amp; 14 Pytest API Tests</h2>
+
+      <div class="callout callout-warn">
+        <div class="callout-title">Two Important Automation Exercise API Quirks</div>
+        <ol style="margin-bottom:0;">
+          <li><strong>Logical Status Wrapped in HTTP 200:</strong> Most endpoints return transport status <code>HTTP 200</code> even for created (<code>201</code>), bad request (<code>400</code>), not found (<code>404</code>), and unsupported HTTP method (<code>405</code>) responses—placing the true status inside JSON <code>responseCode</code>. Both Pytest and Postman assert <em>both</em> transport status and JSON <code>responseCode</code>.</li>
+          <li><strong>No Public Cart / Checkout REST API:</strong> Automation Exercise does not expose public REST endpoints for cart manipulation or order placement, so those flows are intentionally validated through Selenium UI/E2E tests.</li>
+        </ol>
+      </div>
+
+      <h3><code>APIClient</code> Resilience &amp; Diagnostics (<code>src/api/client.py</code>)</h3>
+      <ul>
+        <li>Configures <code>urllib3.Retry</code> with <code>total=retries</code> (default <code>2</code>), <code>backoff_factor=0.5</code>, <code>status_forcelist=(500, 502, 503, 504)</code>, and <code>raise_on_status=False</code>.</li>
+        <li>Logs every request method/URL and response HTTP status plus elapsed duration in milliseconds.</li>
+        <li><code>parse_json()</code> validates the body is decodable JSON and is a <code>dict</code>; on parse failure it prints HTTP status, <code>Content-Type</code>, up to 300 characters of response preview (or <code>&lt;empty body&gt;</code>), and an explicit WAF/IP-block hint if status is <code>403</code>.</li>
+      </ul>
+
+      <h3>Draft-07 JSON Schemas (<code>src/api/schemas.py</code>)</h3>
+      <ul>
+        <li><code>PRODUCTS_LIST_SCHEMA</code>: requires <code>responseCode == 200</code> and non-empty <code>products[]</code> where each item requires <code>id</code> (int), <code>name</code> (non-empty str), <code>price</code> (non-empty str), <code>brand</code> (str), and nested <code>category.usertype.usertype</code>.</li>
+        <li><code>BRANDS_LIST_SCHEMA</code>: requires <code>responseCode == 200</code> and non-empty <code>brands[]</code> with integer <code>id</code> and non-empty string <code>brand</code>.</li>
+        <li><code>USER_DETAIL_SCHEMA</code>: requires <code>responseCode == 200</code> and <code>user</code> object containing <code>id</code>, <code>name</code>, <code>email</code>, <code>first_name</code>, <code>last_name</code> (plus string validation on optional <code>country</code> and <code>city</code>).</li>
+        <li><code>MESSAGE_RESPONSE_SCHEMA</code>: requires integer <code>responseCode</code> and non-empty string <code>message</code>.</li>
+      </ul>
+
+      <h3>Complete Pytest API Test Catalog (14 Tests)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Test Method</th><th>Markers</th><th>Endpoint(s)</th><th>Validation Summary</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><code>test_get_all_products_matches_schema</code></td><td><span class="badge-marker">api</span><span class="badge-marker">smoke</span></td><td><code>GET /productsList</code></td><td>HTTP 200, matches <code>PRODUCTS_LIST_SCHEMA</code>, len &gt; 0</td></tr>
+            <tr><td>2</td><td><code>test_get_all_brands_matches_schema</code></td><td><span class="badge-marker">api</span><span class="badge-marker">smoke</span></td><td><code>GET /brandsList</code></td><td>HTTP 200, matches <code>BRANDS_LIST_SCHEMA</code>, len &gt; 0</td></tr>
+            <tr><td>3–5</td><td><code>test_search_product_returns_matching_items</code><br><em>(<code>top</code>, <code>tshirt</code>, <code>jean</code>)</em></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>POST /searchProduct</code></td><td>HTTP 200, matches <code>PRODUCTS_LIST_SCHEMA</code>, ≥ 1 item</td></tr>
+            <tr><td>6</td><td><code>test_search_product_missing_parameter_returns_400</code></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>POST /searchProduct</code></td><td>HTTP 200, JSON <code>400</code>, <code>"search_product parameter is missing"</code></td></tr>
+            <tr><td>7</td><td><code>test_post_products_list_returns_405</code></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>POST /productsList</code></td><td>HTTP 200, JSON <code>405</code>, message contains <code>"not supported"</code></td></tr>
+            <tr><td>8</td><td><code>test_put_brands_list_returns_405</code></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>PUT /brandsList</code></td><td>HTTP 200, JSON <code>405</code>, message contains <code>"not supported"</code></td></tr>
+            <tr><td>9</td><td><code>test_create_get_verify_update_delete_user</code></td><td><span class="badge-marker">api</span><span class="badge-marker">smoke</span><span class="badge-marker">regression</span></td><td>Create → Get → Login → Update → Get → Delete</td><td>Full lifecycle: <code>201</code> → <code>USER_DETAIL_SCHEMA</code> → <code>200 "User exists!"</code> → update city/state to Hyderabad/Telangana &amp; verify → <code>finally</code> deletes (<code>"Account deleted!"</code>)</td></tr>
+            <tr><td>10</td><td><code>test_verify_login_invalid_credentials_returns_404</code></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>POST /verifyLogin</code></td><td>HTTP 200, JSON <code>404</code>, <code>"User not found!"</code></td></tr>
+            <tr><td>11–13</td><td><code>test_verify_login_missing_params_returns_400</code><br><em>(email-only, pass-only, neither)</em></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>POST /verifyLogin</code></td><td>HTTP 200, JSON <code>400</code>, message contains <code>"missing"</code></td></tr>
+            <tr><td>14</td><td><code>test_delete_verify_login_returns_405</code></td><td><span class="badge-marker">api</span><span class="badge-marker">regression</span></td><td><code>DELETE /verifyLogin</code></td><td>HTTP 200, JSON <code>405</code>, matches <code>MESSAGE_RESPONSE_SCHEMA</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 8. UI LAYER -->
+    <section id="ui-layer">
+      <div class="sec-tag">Section 08</div>
+      <h2>UI Page Object Model &amp; 7 Selenium UI / Hybrid E2E Tests</h2>
+
+      <h3>How <code>BasePage</code> Eliminates Flakiness Without <code>time.sleep()</code></h3>
+      <ul>
+        <li><strong>Document Readiness &amp; Blank-Page Detection:</strong> <code>open()</code> waits for <code>document.readyState == "complete"</code> and checks <code>document.body.innerText.trim().length</code>—logging a clear warning if a page returned blank (e.g., external HTTP 403).</li>
+        <li><strong>Aggressive Ad-Overlay Removal:</strong> <code>dismiss_ad_overlays()</code> executes JavaScript removing Google ad iframes (<code>iframe[id^="aswift_"]</code>, <code>google_ads_iframe</code>, <code>iframe[title="Advertisement"]</code>), <code>div.google-auto-placed</code>, <code>ins.adsbygoogle</code>, <code>#ad_position_box</code>, <code>.grippy-host</code>, and <code>.adsbygoogle-noablate</code>, then restores <code>overflow: auto</code> on <code>body</code> and <code>documentElement</code>.</li>
+        <li><strong>Safe Click + Navigation Recovery:</strong> <code>click()</code> removes ads first, waits for <code>element_to_be_clickable</code>, scrolls centered into view, tries a native click, and falls back to JS click only on <code>ElementClickInterceptedException</code> (logging a warning). <code>click_and_wait_for_url()</code> handles the case where an invisible overlay swallows a click or triggers <code>#google_vignette</code> without raising an exception—waiting up to 5s, clearing ads, bypassing <code>#google_vignette</code> directly or retrying JS click once, then waiting for the target URL fragment.</li>
+        <li><strong>Locator Strategy:</strong> Stores tuples (never cached <code>WebElement</code> objects) to avoid <code>StaleElementReferenceException</code>, prioritizing <code>data-qa</code> attributes, unique IDs, and semantic <code>href</code> selectors over brittle XPath indices.</li>
+      </ul>
+
+      <h3>Page Object Classes (<code>src/pages/</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:20%;">Class</th><th style="width:40%;">Primary Locators</th><th>Key Methods</th></tr></thead>
+          <tbody>
+            <tr><td><code>BasePage</code></td><td>Google ad/vignette selectors</td><td><code>open()</code>, <code>dismiss_ad_overlays()</code>, <code>click()</code>, <code>click_and_wait_for_url()</code>, <code>type()</code>, <code>is_visible()</code></td></tr>
+            <tr><td><code>HomePage</code></td><td><code>a[href='/login']</code>, <code>/logout</code>, <code>/products</code>, <code>/view_cart</code>, <code>Logged in as</code> banner</td><td><code>open_home()</code>, <code>go_to_login()</code>, <code>go_to_products()</code>, <code>go_to_cart()</code>, <code>logout()</code>, <code>is_logged_in()</code></td></tr>
+            <tr><td><code>LoginPage</code></td><td><code>data-qa='login-email'</code>, <code>login-password</code>, <code>login-button</code></td><td><code>open_login()</code>, <code>login(email, password)</code>, <code>get_error_message()</code></td></tr>
+            <tr><td><code>ProductsPage</code></td><td><code>#search_product</code>, <code>#submit_search</code>, <code>.productinfo p</code>, <code>a.add-to-cart</code>, <code>#cartModal</code></td><td><code>open_products()</code>, <code>search_product(query)</code>, <code>get_heading()</code>, <code>get_product_names()</code>, <code>add_first_product_to_cart()</code></td></tr>
+            <tr><td><code>CartPage</code></td><td><code>#cart_info_table tbody tr</code>, <code>a.cart_quantity_delete</code>, <code>#empty_cart</code>, <code>a.btn.check_out</code></td><td><code>open_cart()</code>, <code>get_item_names()</code>, <code>remove_first_item()</code>, <code>is_cart_empty()</code>, <code>proceed_to_checkout()</code></td></tr>
+            <tr><td><code>CheckoutPage</code></td><td><code>#address_delivery</code>, <code>textarea[name='message']</code>, <code>a[href='/payment']</code>, payment <code>data-qa</code> fields, <code>[data-qa='order-placed']</code></td><td><code>get_delivery_address_text()</code>, <code>place_order()</code>, <code>submit_payment(card)</code>, <code>is_order_placed()</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Complete UI &amp; Hybrid E2E Test Catalog (7 Tests)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Test Method</th><th>Markers</th><th>Fixtures</th><th>Journey &amp; Assertions</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><code>test_login_with_api_provisioned_user</code></td><td><span class="badge-marker">ui</span><span class="badge-marker">smoke</span><span class="badge-marker">e2e</span></td><td><code>driver</code>, <code>test_user</code></td><td>Logs in via UI with API-created credentials, asserts banner displays user name, logs out cleanly, asserts <code>/login</code> URL.</td></tr>
+            <tr><td>2–3</td><td><code>test_login_with_invalid_credentials_shows_error</code><br><em>(2 parametrized invalid pairs)</em></td><td><span class="badge-marker">ui</span><span class="badge-marker">regression</span></td><td><code>driver</code></td><td>Submits bad credentials and asserts login error message contains <code>"incorrect"</code>.</td></tr>
+            <tr><td>4–5</td><td><code>test_search_product_displays_results</code><br><em>(<code>Top</code>, <code>Dress</code>)</em></td><td><span class="badge-marker">ui</span><span class="badge-marker">regression</span></td><td><code>driver</code></td><td>Searches term on <code>/products</code>, asserts <code>SEARCHED PRODUCTS</code> heading and ≥ 1 product returned.</td></tr>
+            <tr><td>6</td><td><code>test_add_and_remove_product_from_cart</code></td><td><span class="badge-marker">ui</span><span class="badge-marker">smoke</span></td><td><code>driver</code></td><td>Searches <em>"Blue Top"</em>, adds first product, navigates to cart, verifies name, deletes item, waits for row count drop, asserts empty cart.</td></tr>
+            <tr><td>7</td><td><code>test_place_order_end_to_end</code></td><td><span class="badge-marker">ui</span><span class="badge-marker">e2e</span><span class="badge-marker">regression</span></td><td><code>driver</code>, <code>test_user</code></td><td>API creates user → UI login → search &amp; add <em>"Blue Top"</em> → verify cart → checkout &amp; verify city/country → place order &amp; submit <code>fake_card()</code> → verify <code>ORDER PLACED</code> → API deletes user.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 9. NEWMAN -->
+    <section id="newman">
+      <div class="sec-tag">Section 09</div>
+      <h2>Postman / Newman Suite &amp; CSV Data-Driven Testing</h2>
+      <p>
+        The Postman v2.1 collection at <code>postman/collections/automation_exercise_api.postman_collection.json</code> mirrors the
+        REST API contract suite with zero Python dependencies. Environment state flows through
+        <code>postman/environments/prod.postman_environment.json</code> (<code>base_url</code>, <code>search_term</code>,
+        <code>test_email</code>, secret <code>test_password</code>, <code>test_name</code>).
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:28%;">Folder</th><th style="width:40%;">Requests</th><th>Scripts &amp; Assertions</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>01 - Catalog &amp; Search</strong><br>(3 reqs · 3× in DDT)</td>
+              <td><code>GET /productsList</code><br><code>GET /brandsList</code><br><code>POST /searchProduct</code></td>
+              <td>Checks HTTP 200, JSON <code>responseCode == 200</code>, Draft-07 schema validation via <code>pm.response.to.have.jsonSchema</code>, response time SLA <code>&lt; 5000ms</code>, and non-empty search arrays across CSV rows <code>top</code>, <code>tshirt</code>, <code>jean</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>02 - Account Lifecycle (CRUD)</strong><br>(5 reqs)</td>
+              <td><code>POST /createAccount</code> → <code>GET /getUserDetailByEmail</code> → <code>POST /verifyLogin</code> → <code>PUT /updateAccount</code> → <code>DELETE /deleteAccount</code></td>
+              <td>Pre-request script generates unique email &amp; password saved into environment variables and chained across all 5 requests, finishing with account cleanup.</td>
+            </tr>
+            <tr>
+              <td><strong>03 - Negative, Boundary &amp; Method Checks</strong> (6 reqs)</td>
+              <td>Missing search param (400), invalid login (404), missing email (400), <code>POST /productsList</code> (405), <code>PUT /brandsList</code> (405), <code>DELETE /verifyLogin</code> (405)</td>
+              <td>Asserts transport status, logical <code>responseCode</code>, and expected error strings.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>How <code>postman/run_newman.sh</code> Executes</h3>
+      <p>
+        The script uses <code>set -euo pipefail</code>, creates <code>reports/newman</code>, and detects whether both
+        global <code>newman</code> and <code>newman-reporter-htmlextra</code> are installed (true in Docker and CI). If not
+        (typical local machine), it automatically runs <code>npx --yes -p newman -p newman-reporter-htmlextra newman</code>
+        so HTML reports are <strong>never silently skipped</strong>. It runs:
+      </p>
+      <ol>
+        <li><strong>Pass 1 (Full Collection):</strong> 14 requests / 35 assertions → outputs CLI summary, <code>reports/newman/newman_report.html</code> (<code>htmlextra</code>), and <code>reports/newman/newman_results.xml</code> (JUnit). Explicitly exits non-zero if <code>newman_report.html</code> is missing or empty.</li>
+        <li><strong>Pass 2 (CSV Data-Driven):</strong> Runs Folder <code>01 - Catalog &amp; Search</code> with <code>-d postman/data/search_terms.csv</code> (3 iterations / 9 requests / 30 assertions) → outputs <code>reports/newman/newman_search_ddt.xml</code>.</li>
+      </ol>
+    </section>
+
+    <!-- 10. DOCKER -->
+    <section id="docker">
+      <div class="sec-tag">Section 10</div>
+      <h2>Docker &amp; Docker Compose Architecture</h2>
+      <p>
+        Docker eliminates "works on my machine" browser/driver mismatches. Any developer or CI node can execute API tests,
+        headless Chrome, headless Firefox, or Newman with identical pinned toolchains and zero local browser installation.
+      </p>
+      <div class="card-grid">
+        <div class="card">
+          <h4><code>Dockerfile</code> Breakdown</h4>
+          <ul>
+            <li><strong>Base Image:</strong> <code>python:3.12-slim</code> with <code>PYTHONDONTWRITEBYTECODE=1</code>, <code>PYTHONUNBUFFERED=1</code>, and <code>PIP_NO_CACHE_DIR=1</code>.</li>
+            <li><strong>System Packages:</strong> <code>chromium</code>, <code>chromium-driver</code>, <code>firefox-esr</code>, <code>curl</code>, <code>ca-certificates</code>, <code>nodejs</code>, and <code>npm</code> (apt lists cleaned).</li>
+            <li><strong>Newman Layer:</strong> Global <code>npm install -g newman newman-reporter-htmlextra</code>.</li>
+            <li><strong>Python Layer:</strong> Upgrades <code>pip</code> and installs pinned <code>requirements.txt</code>.</li>
+            <li><strong>Pre-fetched <code>geckodriver</code>:</strong> Runs Selenium Manager during build to fetch the exact driver matching <code>firefox-esr</code> and copies it to <code>/usr/local/bin/geckodriver</code> (<code>+x</code>), eliminating parallel <code>pytest -n 2</code> download race errors.</li>
+            <li><strong>Default <code>CMD</code>:</strong> <code>pytest -n auto -m smoke --browser=chrome --headless=true</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4><code>docker-compose.yml</code> &amp; <code>.dockerignore</code></h4>
+          <ul>
+            <li><strong>Shared YAML Anchor:</strong> <code>x-test-image: &amp;test-image</code> assigns <code>image: hybrid-ecommerce-automation:latest</code> and <code>build: .</code> across all three services so Compose builds and reuses one image instead of duplicating builds.</li>
+            <li><strong><code>api-tests</code>:</strong> runs <code>pytest -n auto -m api</code>.</li>
+            <li><strong><code>ui-tests</code>:</strong> sets <code>shm_size: "2gb"</code> (avoids Docker's 64 MB <code>/dev/shm</code> browser crashes) and runs <code>pytest -n 2 -m ui --browser=${BROWSER:-chrome} --headless=true</code>.</li>
+            <li><strong><code>newman</code>:</strong> runs <code>bash postman/run_newman.sh</code>.</li>
+            <li><strong>Bind Mounts &amp; Env:</strong> all services mount <code>./reports:/app/reports</code> and load optional <code>.env</code> (<code>required: false</code>).</li>
+            <li><strong><code>.dockerignore</code>:</strong> excludes <code>.git/</code>, <code>.github/</code>, <code>.venv/</code>, <code>reports/</code>, <code>.env</code>, caches, and logs—keeping the build context ~<strong>5.3 KB</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. CI/CD -->
+    <section id="cicd">
+      <div class="sec-tag">Section 11</div>
+      <h2>CI/CD Pipelines (<code>.github/workflows/ci.yml</code>) — Full Verbose Breakdown</h2>
+      <p>
+        The GitHub Actions workflow named <strong>Hybrid E-Commerce QA Pipeline</strong> orchestrates parallel testing,
+        external reachability protection, artifact preservation, Allure HTML report generation (with this Documentation tab injected),
+        and live deployment to GitHub Pages.
+      </p>
+
+      <h3>Workflow Triggers, Permissions &amp; Concurrency</h3>
+      <ul>
+        <li><strong><code>push</code> to <code>main</code>:</strong> Runs all 4 test jobs plus report generation and GitHub Pages deployment.</li>
+        <li><strong><code>pull_request</code> targeting <code>main</code>:</strong> Runs all 4 test jobs for PR gating; skips <code>publish-report</code> so unmerged PRs never overwrite live GitHub Pages.</li>
+        <li><strong><code>schedule</code> (<code>cron: "30 2 * * *"</code>):</strong> Automated <strong>daily regression run at 02:30 UTC (08:00 AM IST)</strong> on <code>main</code>. <em>(Note: GitHub pauses cron schedules after 60 days of repository inactivity and may start jobs a few minutes late during peak UTC windows.)</em></li>
+        <li><strong><code>workflow_dispatch</code>:</strong> Allows one-click manual execution from the GitHub Actions tab at any time.</li>
+        <li><strong>Permissions:</strong> <code>contents: read</code>, <code>pages: write</code>, <code>id-token: write</code> (minimum scope required for OIDC-based GitHub Pages deployment).</li>
+        <li><strong>Concurrency:</strong> Group <code>"pages"</code> with <code>cancel-in-progress: false</code> prevents simultaneous deployments from corrupting Pages state.</li>
+      </ul>
+
+      <h3>Target Reachability Preflight Check (Why It Exists)</h3>
+      <p>
+        Shared cloud CI runner IPs occasionally receive either an empty <code>HTTP 403</code> block or an <code>HTTP 200</code> HTML
+        reload interstitial page (<code>&lt;!DOCTYPE html&gt;...window.location.reload()</code>) from <code>automationexercise.com</code>.
+        Before installing heavy browsers or running tests, each test job probes <code>https://automationexercise.com/api/productsList</code>:
+      </p>
+      <ul>
+        <li>If <strong>HTTP status is <code>403</code></strong> <em>or</em> <strong>HTTP status is <code>200</code> and the first non-whitespace character is <code>&lt;</code></strong> (HTML interstitial instead of JSON), it sets <code>blocked=true</code>, emits a clear <code>::warning::</code> annotation, writes an explanation into <code>$GITHUB_STEP_SUMMARY</code>, and skips running/uploading for that blocked runner.</li>
+        <li>Real server errors (<code>500</code>, <code>502</code>, <code>404</code>, broken JSON, schema mismatches) still proceed with <code>blocked=false</code> and fail the pipeline as expected—nothing real is masked.</li>
+      </ul>
+
+      <h3>Detailed Job-by-Job Pipeline Reference</h3>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Job 1 — <code>api-pytest</code> ("API Tests (Pytest)")</span>
+          <span class="job-meta">ubuntu-latest · Python 3.12 · ~18–21s</span>
+        </div>
+        <ol>
+          <li>Checks out code with <code>actions/checkout@v4</code>.</li>
+          <li>Installs Python <code>3.12</code> with pip caching via <code>actions/setup-python@v5</code>.</li>
+          <li>Installs pinned packages from <code>requirements.txt</code>.</li>
+          <li>Runs the <strong>Check target reachability</strong> preflight step.</li>
+          <li>Executes <code>pytest -n auto -m api --reruns 1 --alluredir=reports/allure-results-api --html=reports/pytest_api_report.html --self-contained-html</code>.</li>
+          <li>Uploads <code>api-pytest-reports</code> artifact (<code>if: always() &amp;&amp; blocked != 'true'</code>) containing Allure results and self-contained HTML report.</li>
+        </ol>
+      </div>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Job 2 — <code>newman-api</code> ("API Tests (Postman / Newman)")</span>
+          <span class="job-meta">ubuntu-latest · Node.js 20 · ~22–24s</span>
+        </div>
+        <ol>
+          <li>Checks out code and sets up Node <code>20</code> via <code>actions/setup-node@v4</code>.</li>
+          <li>Runs the <strong>Check target reachability</strong> preflight step.</li>
+          <li>Installs <code>newman</code> and <code>newman-reporter-htmlextra</code> globally.</li>
+          <li>Executes <code>bash postman/run_newman.sh</code> (full 14-request pass + 3-iteration CSV DDT pass).</li>
+          <li>Uploads <code>newman-reports</code> artifact (<code>reports/newman/</code>: <code>newman_report.html</code>, <code>newman_results.xml</code>, <code>newman_search_ddt.xml</code>).</li>
+        </ol>
+      </div>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Jobs 3 &amp; 4 — <code>ui-pytest</code> Matrix (<code>chrome</code> &amp; <code>firefox</code>)</span>
+          <span class="job-meta">ubuntu-latest · fail-fast: false · Chrome ~50s · Firefox ~1m20s</span>
+        </div>
+        <ol>
+          <li>Checks out code and runs the <strong>Check target reachability</strong> preflight step <em>first</em> (saves time if runner IP is blocked before installing browsers).</li>
+          <li>Sets up Python <code>3.12</code> (pip cached) and installs <code>requirements.txt</code>.</li>
+          <li>Installs browser matching the matrix leg: <code>browser-actions/setup-chrome@v1</code> for Chrome, <code>browser-actions/setup-firefox@v1</code> for Firefox.</li>
+          <li>Runs <code>pytest -n 2 -m ui --browser=${{ matrix.browser }} --headless=true --reruns 1 --alluredir=reports/allure-results-${{ matrix.browser }} --html=reports/pytest_ui_${{ matrix.browser }}.html --self-contained-html</code>.</li>
+          <li>Uploads <code>ui-chrome-reports</code> / <code>ui-firefox-reports</code> containing Allure raw results, self-contained HTML report (with inline base64 failure PNGs), and <code>reports/screenshots/</code>.</li>
+        </ol>
+      </div>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Job 5 — <code>publish-report</code> ("Build &amp; Publish Allure Report")</span>
+          <span class="job-meta">needs: [api-pytest, ui-pytest, newman-api] · main non-PR · environment: github-pages · ~17s</span>
+        </div>
+        <ol>
+          <li><strong>Checkout repo (<code>actions/checkout@v4</code>):</strong> Makes <code>docs/</code> (this documentation and sidebar injector) available to the publishing job.</li>
+          <li><strong>Download artifacts:</strong> Downloads all uploaded job artifacts into <code>artifacts/</code> with <code>continue-on-error: true</code> (resilient if a job was skipped).</li>
+          <li><strong>Merge results:</strong> Uses <code>find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2&gt;/dev/null || true' _ {} \;</code> (avoiding the unexpanded literal-glob bug) and copies Newman HTML/XML plus API, Chrome, and Firefox <code>pytest-html</code> files into <code>public/</code>. Logs the exact count of merged Allure result files.</li>
+          <li><strong>Java 17 &amp; Allure CLI <code>2.46.2</code>:</strong> Uses <code>actions/setup-java@v4</code> (Temurin 17), downloads official Allure <code>2.46.2</code> tarball directly from GitHub releases (replacing the broken Docker-based <code>simple-elf/allure-report-action@v1.10</code>), and runs <code>allure generate allure-results -o public/allure --clean</code>.</li>
+          <li><strong>Embed Project Documentation in Allure Sidebar:</strong> Copies <code>docs/</code> into both <code>public/allure/docs/</code> and <code>public/docs/</code>, and injects <code>&lt;script defer src="./docs/documentation-injector.js"&gt;&lt;/script&gt;</code> right before <code>&lt;/body&gt;</code> in <code>public/allure/index.html</code> so <strong>Documentation</strong> appears directly inside Allure's left navigation sidebar (and at <code>./allure/#documentation</code>).</li>
+          <li><strong>Generate <code>public/index.html</code> Hub:</strong> Dynamically builds a clean dashboard linking to every report that was produced (Documentation, Merged Allure, API HTML, Chrome UI HTML, Firefox UI HTML, Newman HTML).</li>
+          <li><strong>Upload &amp; Deploy:</strong> Uploads <code>combined-qa-report</code> as a workflow artifact, calls <code>actions/configure-pages@v5</code>, <code>actions/upload-pages-artifact@v3</code>, and <code>actions/deploy-pages@v4</code> to publish live with HTTPS enforced at <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/" target="_blank" rel="noopener">supriyo-rudra.github.io/hybrid-ecommerce-automation</a>.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 12. HARDENING & QUICK START -->
+    <section id="hardening">
+      <div class="sec-tag">Section 12</div>
+      <h2>Hardening Fixes Log, Troubleshooting &amp; Quick Start</h2>
+
+      <h3>Issues Identified &amp; Hardened in This Repository</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:24%;">Component</th><th style="width:36%;">Root Cause Found</th><th>Fix Applied</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Allure CI Action</strong></td><td><code>simple-elf/allure-report-action@v1.10</code> broke because Docker Hub removed <code>openjdk:8-jre-alpine</code>.</td><td>Switched to direct Allure CLI <code>2.46.2</code> on Temurin Java 17 inside <code>publish-report</code>.</td></tr>
+            <tr><td><strong>Allure Merge Glob</strong></td><td><code>find -exec cp -r {}/* ...</code> passed a literal <code>*</code> without a shell, copying zero Allure results.</td><td>Wrapped copy inside <code>bash -c 'cp -r "$1"/* ...' _ {}</code> and verified 88+ merged files.</td></tr>
+            <tr><td><strong>Docker Firefox Race</strong></td><td>Parallel <code>pytest -n 2</code> workers raced downloading <code>geckodriver</code> into <code>/root/.cache/selenium</code> (<code>PermissionError</code>).</td><td>Pre-fetched matching <code>geckodriver</code> via Selenium Manager into <code>/usr/local/bin/geckodriver</code> during Docker build.</td></tr>
+            <tr><td><strong>Google Ad Overlays</strong></td><td>Floating anchor/vignette ads swallowed clicks silently without raising <code>ElementClickInterceptedException</code>.</td><td>Expanded <code>dismiss_ad_overlays()</code> and added <code>click_and_wait_for_url()</code> recovery with zero <code>time.sleep()</code>.</td></tr>
+            <tr><td><strong>Local Newman HTML</strong></td><td><code>npx --yes newman</code> silently skipped <code>newman_report.html</code> with exit code 0 if <code>htmlextra</code> wasn't global.</td><td>Detects global install or uses <code>npx -p newman -p newman-reporter-htmlextra</code> and asserts output exists.</td></tr>
+            <tr><td><strong>Screenshot Links</strong></td><td>Passing local file paths to <code>pytest-html</code> produced external-resource warnings and broken Pages images.</td><td>Switched to inline base64 PNG embedding inside <code>conftest.py</code>.</td></tr>
+            <tr><td><strong>Docker Hygiene</strong></td><td>Missing <code>.dockerignore</code> copied <code>.git/</code>, <code>.venv/</code>, and <code>reports/</code>; Compose built 3 duplicate images.</td><td>Added <code>.dockerignore</code> (~5.3 KB context) and shared <code>x-test-image</code> anchor in <code>docker-compose.yml</code>.</td></tr>
+            <tr><td><strong>GitHub Pages 404</strong></td><td>Pages wasn't enabled on the repo and root URL lacked an <code>index.html</code>.</td><td>Enabled Pages (<code>build_type: workflow</code>), restored <code>github-pages</code> environment, added auto-generated <code>index.html</code>.</td></tr>
+            <tr><td><strong>CI Runner IP Blocks</strong></td><td>Shared GitHub runner IPs intermittently hit empty HTTP 403 or HTTP 200 HTML reload pages.</td><td>Added transparent preflight detection + <code>$GITHUB_STEP_SUMMARY</code> notice + richer <code>APIClient</code>/<code>BasePage</code> logs.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Local &amp; Docker Quick-Start Commands</h3>
+      <pre><code># 1. Local Python setup (Windows PowerShell: .venv\Scripts\Activate.ps1)
+git clone https://github.com/supriyo-rudra/hybrid-ecommerce-automation.git
+cd hybrid-ecommerce-automation
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt &amp;&amp; cp .env.example .env
+
+# 2. Pytest runs (markers: smoke, regression, api, ui, e2e)
+pytest -n auto -m api                                    # 14 parallel REST API tests (~3s)
+pytest -n 2 -m ui --browser=chrome --headless=true       # 7 Chrome UI &amp; E2E tests
+pytest -m "ui and smoke" --browser=chrome --headless=true
+pytest -m e2e --browser=chrome --headless=true           # Hybrid API+UI E2E tests
+pytest -m ui --browser=firefox --headless=false          # Visible Firefox debugging
+
+# 3. Postman + Newman CLI (auto-fetches htmlextra via npx if needed)
+bash postman/run_newman.sh
+
+# 4. Docker Compose (zero local browser install; outputs mounted to ./reports/)
+docker compose run --rm api-tests
+docker compose run --rm ui-tests
+BROWSER=firefox docker compose run --rm ui-tests
+docker compose run --rm newman</code></pre>
+
+      <div class="callout callout-info">
+        <div class="callout-title">Live Published Report Links</div>
+        <ul style="margin-bottom:0;">
+          <li><strong>Reports Hub:</strong> <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/" target="_blank" rel="noopener">https://supriyo-rudra.github.io/hybrid-ecommerce-automation/</a></li>
+          <li><strong>Allure Report (with Sidebar Docs):</strong> <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/" target="_blank" rel="noopener">https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/</a></li>
+          <li><strong>Direct Documentation inside Allure:</strong> <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#documentation" target="_blank" rel="noopener">https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#documentation</a></li>
+          <li><strong>Standalone Documentation Page:</strong> <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/docs/" target="_blank" rel="noopener">https://supriyo-rudra.github.io/hybrid-ecommerce-automation/docs/</a></li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  (function () {
+    const html = document.documentElement;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("theme") === "dark" || params.get("theme") === "light") {
+      html.setAttribute("data-theme", params.get("theme"));
+    }
+
+    const btn = document.getElementById("themeToggle");
+    if (btn) {
+      btn.addEventListener("click", function () {
+        const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+      });
+    }
+
+    window.addEventListener("message", function (ev) {
+      if (ev.data && ev.data.type === "allure-docs-theme" && (ev.data.theme === "dark" || ev.data.theme === "light")) {
+        html.setAttribute("data-theme", ev.data.theme);
+      }
+    });
+
+    // Highlight active section in TOC on scroll
+    const links = Array.from(document.querySelectorAll("#tocNav a"));
+    const sections = links
+      .map(function (a) { return document.querySelector(a.getAttribute("href")); })
+      .filter(Boolean);
+
+    function updateActive() {
+      let current = sections[0];
+      const offset = 90;
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= offset) {
+          current = sec;
+        }
+      }
+      links.forEach(function (a) {
+        const match = current && a.getAttribute("href") === "#" + current.id;
+        a.classList.toggle("active", !!match);
+      });
+    }
+
+    window.addEventListener("scroll", updateActive, { passive: true });
+    updateActive();
+  })();
+</script>
+</body>
+</html>

@@ -178,9 +178,69 @@ jobs:
             reports/pytest_ui_${{ matrix.browser }}.html
             reports/screenshots
 
+  bdd-pytest:
+    name: BDD Scenarios (pytest-bdd · chrome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        run: |
+          tmp=$(mktemp)
+          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
+          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
+          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
+          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
+            reason="HTTP $status"
+            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=External block/interstitial (bdd)::automationexercise.com returned $reason to this GitHub runner IP. Skipping BDD suite on this runner rather than reporting a false code failure."
+            echo "### BDD Scenarios (pytest-bdd) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f "$tmp"
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Run pytest-bdd scenarios
+        if: steps.preflight.outputs.blocked != 'true'
+        run: |
+          pytest -n 2 -m bdd \
+            --browser=chrome \
+            --headless=true \
+            --reruns 1 \
+            --alluredir=reports/allure-results-bdd \
+            --html=reports/pytest_bdd_chrome.html \
+            --self-contained-html
+
+      - name: Upload BDD reports & failure screenshots
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bdd-pytest-reports
+          path: |
+            reports/allure-results-bdd
+            reports/pytest_bdd_chrome.html
+            reports/screenshots
+
   publish-report:
     name: Build & Publish Allure Report
-    needs: [api-pytest, ui-pytest, newman-api]
+    needs: [api-pytest, ui-pytest, bdd-pytest, newman-api]
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
@@ -204,6 +264,7 @@ jobs:
             cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
             cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
             cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
+            cp artifacts/bdd-pytest-reports/*.html public/ 2>/dev/null || true
           fi
           echo "Merged Allure result files: $(ls -1 allure-results | wc -l)"
 
@@ -272,12 +333,13 @@ jobs:
             <p>Latest reports published from GitHub Actions for <strong>supriyo-rudra/hybrid-ecommerce-automation</strong>.</p>
             <ul>
           EOF
-          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + Sidebar Docs)</a></li>' >> public/index.html || true
+          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + BDD + Sidebar Docs)</a></li>' >> public/index.html || true
           [ -f public/allure/docs/index.html ] && echo '<li><a href="./allure/#documentation">Project Documentation (Inside Allure Sidebar)</a></li>' >> public/index.html || true
           [ -f public/docs/index.html ] && echo '<li><a href="./docs/">Project Documentation (Standalone Page)</a></li>' >> public/index.html || true
           [ -f public/pytest_api_report.html ] && echo '<li><a href="./pytest_api_report.html">Pytest API HTML Report</a></li>' >> public/index.html || true
           [ -f public/pytest_ui_chrome.html ] && echo '<li><a href="./pytest_ui_chrome.html">Pytest UI &amp; E2E Report (Chrome)</a></li>' >> public/index.html || true
           [ -f public/pytest_ui_firefox.html ] && echo '<li><a href="./pytest_ui_firefox.html">Pytest UI &amp; E2E Report (Firefox)</a></li>' >> public/index.html || true
+          [ -f public/pytest_bdd_chrome.html ] && echo '<li><a href="./pytest_bdd_chrome.html">Pytest BDD Report (Gherkin / Chrome)</a></li>' >> public/index.html || true
           [ -f public/newman_report.html ] && echo '<li><a href="./newman_report.html">Postman / Newman HTML Report</a></li>' >> public/index.html || true
           cat >> public/index.html <<'EOF'
             </ul>

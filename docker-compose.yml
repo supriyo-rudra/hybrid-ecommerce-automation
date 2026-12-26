@@ -22,6 +22,16 @@ services:
       - path: .env
         required: false
 
+  bdd-tests:
+    <<: *test-image
+    shm_size: "2gb"
+    command: pytest -n 2 -m bdd --browser=${BROWSER:-chrome} --headless=true
+    volumes:
+      - ./reports:/app/reports
+    env_file:
+      - path: .env
+        required: false
+
   newman:
     <<: *test-image
     command: bash postman/run_newman.sh

@@ -3,13 +3,13 @@
 .github/
 
 # Python
-__pycache__/
-*.py[cod]
+**/__pycache__/
+**/*.py[cod]
 *.egg-info/
 .venv/
 venv/
-.pytest_cache/
-.ruff_cache/
+**/.pytest_cache/
+**/.ruff_cache/
 
 # Environment & Secrets
 .env

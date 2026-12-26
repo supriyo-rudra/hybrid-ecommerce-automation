@@ -527,10 +527,11 @@
       <a href="#config-pytest">6. Config &amp; Pytest Hooks</a>
       <a href="#api-layer">7. API Layer &amp; 14 API Tests</a>
       <a href="#ui-layer">8. POM Layer &amp; 7 UI/E2E Tests</a>
-      <a href="#newman">9. Postman / Newman &amp; DDT</a>
-      <a href="#docker">10. Docker &amp; Compose Setup</a>
-      <a href="#cicd">11. CI/CD Pipelines (Verbose)</a>
-      <a href="#hardening">12. Hardening, Troubleshooting &amp; Quick Start</a>
+      <a href="#bdd-layer">9. BDD Layer (pytest-bdd / 7)</a>
+      <a href="#newman">10. Postman / Newman &amp; DDT</a>
+      <a href="#docker">11. Docker &amp; Compose Setup</a>
+      <a href="#cicd">12. CI/CD Pipelines (Verbose)</a>
+      <a href="#hardening">13. Hardening, Troubleshooting &amp; Quick Start</a>
     </nav>
     <div class="toc-meta">
       <strong>Repository:</strong><br>
@@ -547,9 +548,9 @@
     <!-- HERO -->
     <div class="hero">
       <div class="hero-badge">Complete Verbose Technical Reference · Live Inside Allure</div>
-      <h1>Hybrid UI + API E-Commerce Automation Framework</h1>
+      <h1>Hybrid UI + API + BDD E-Commerce Automation Framework</h1>
       <p>
-        End-to-end documentation explaining every layer, design decision, test suite, testing methodology,
+        End-to-end documentation explaining every layer, design decision, test suite, BDD Gherkin feature,
         Docker container configuration, and GitHub Actions CI/CD pipeline powering
         <strong>hybrid-ecommerce-automation</strong>.
       </p>
@@ -563,11 +564,15 @@
           <div class="kpi-label">Selenium UI &amp; Hybrid<br>E2E tests (Chrome + Firefox)</div>
         </div>
         <div class="kpi">
+          <div class="kpi-num">7</div>
+          <div class="kpi-label">pytest-bdd scenarios<br>(Gherkin + POM reuse)</div>
+        </div>
+        <div class="kpi">
           <div class="kpi-num">23</div>
           <div class="kpi-label">Postman / Newman reqs<br>(14 CRUD + 9 CSV DDT)</div>
         </div>
         <div class="kpi">
-          <div class="kpi-num">5</div>
+          <div class="kpi-num">6</div>
           <div class="kpi-label">GitHub Actions jobs<br>(parallel + Pages deploy)</div>
         </div>
         <div class="kpi">
@@ -578,6 +583,7 @@
       <div class="pill-row">
         <span class="pill">Python 3.12</span>
         <span class="pill">Pytest 8.3.4 + pytest-xdist</span>
+        <span class="pill">pytest-bdd 9.0.1 (Gherkin)</span>
         <span class="pill">Selenium WebDriver 4.27.1 (POM)</span>
         <span class="pill">Requests 2.32.3 + jsonschema 4.23.0</span>
         <span class="pill">Postman v2.1 + Newman CLI</span>
@@ -655,8 +661,14 @@
             <tr>
               <td><strong>End-to-End (E2E) Hybrid Testing</strong></td>
               <td><span class="badge-ok">Included</span></td>
-              <td><code>-m e2e</code> (2 tests)<br><code>test_checkout_e2e.py</code><br><code>test_auth_ui.py</code></td>
+              <td><code>-m e2e</code><br><code>test_checkout_e2e.py</code><br><code>checkout.feature</code></td>
               <td>Cross-layer journeys chaining API and UI together: API creates a user → UI logs in → searches <em>"Blue Top"</em> → adds to cart → verifies cart &amp; delivery address match API user data → submits fake card → asserts <code>ORDER PLACED</code> → API deletes user.</td>
+            </tr>
+            <tr>
+              <td><strong>Behavior-Driven Development (BDD)</strong></td>
+              <td><span class="badge-ok">Included</span></td>
+              <td><code>-m bdd</code> (7 scenarios)<br><code>tests/bdd/features/</code></td>
+              <td>Plain-English Gherkin <code>Given / When / Then</code> feature files and <code>Scenario Outline</code> examples executed with <code>pytest-bdd 9.0.1</code> directly on top of existing Page Objects and the <code>test_user</code> API fixture.</td>
             </tr>
             <tr>
               <td><strong>API / REST Integration Testing</strong></td>
@@ -908,7 +920,7 @@
       <div class="sec-tag">Section 05</div>
       <h2>Complete Repository &amp; File-by-File Breakdown</h2>
       <pre><code>hybrid-ecommerce-automation/
-├── .github/workflows/ci.yml        # 5-job CI/CD pipeline (API, Newman, Chrome, Firefox, Allure + Pages)
+├── .github/workflows/ci.yml        # 6-job CI/CD pipeline (API, Newman, Chrome, Firefox, BDD, Allure + Pages)
 ├── docs/
 │   ├── documentation-injector.js   # Injects native "Documentation" tab into Allure 2.46.2 sidebar
 │   └── index.html                  # This verbose technical documentation page (light + dark theme)
@@ -938,14 +950,17 @@
 │   └── ui/
 │       ├── test_auth_ui.py         # 3 tests: API-provisioned login/logout + 2 invalid logins
 │       ├── test_product_cart_ui.py # 3 tests: Top/Dress search + add/remove cart CRUD
-│       └── test_checkout_e2e.py    # 1 test: full hybrid API-setup -> UI purchase -> API-teardown E2E
+│       └── test_checkout_e2e.py    # 1 test: full hybrid API-setup -&gt; UI purchase -&gt; API-teardown E2E
+│   └── bdd/
+│       ├── features/               # Gherkin feature files: auth.feature, cart.feature, checkout.feature
+│       └── step_defs/              # conftest.py (bdd_context + shared steps) &amp; 3 thin step modules (7 tests)
 ├── postman/
 │   ├── collections/automation_exercise_api.postman_collection.json   # v2.1 collection (3 folders, 14 reqs)
 │   ├── environments/prod.postman_environment.json                    # Base URL + chained runtime variables
 │   ├── data/search_terms.csv                                         # CSV rows: top, tshirt, jean
 │   └── run_newman.sh               # Two-pass runner with global/npx htmlextra resolution &amp; file check
 ├── Dockerfile                      # python:3.12-slim + Chromium + Firefox ESR + geckodriver + Newman
-├── docker-compose.yml              # YAML anchor sharing one image across api-tests, ui-tests, newman
+├── docker-compose.yml              # YAML anchor sharing one image across api-tests, ui-tests, bdd-tests, newman
 ├── .dockerignore                   # Keeps build context minimal (~5.3 KB); excludes .git, .venv, reports, .env
 ├── pytest.ini                      # Strict markers, addopts (HTML + Allure), CLI logging format
 ├── requirements.txt                # Pinned Python dependencies
@@ -992,7 +1007,8 @@
         <div class="card"><h4><code>smoke</code></h4><p>Fast critical-path verification tests (5 tests across API + UI).</p></div>
         <div class="card"><h4><code>regression</code></h4><p>Full regression suite including parametrized, negative, 405, and checkout checks.</p></div>
         <div class="card"><h4><code>api</code></h4><p>Backend REST API contract, schema, and lifecycle tests (14 tests).</p></div>
-        <div class="card"><h4><code>ui</code> / <code>e2e</code></h4><p><code>ui</code>: all 7 Selenium tests. <code>e2e</code>: the 2 hybrid API-setup + UI + API-teardown flows.</p></div>
+        <div class="card"><h4><code>ui</code> / <code>e2e</code></h4><p><code>ui</code>: all 7 Selenium POM tests. <code>e2e</code>: hybrid API-setup + UI + API-teardown flows.</p></div>
+        <div class="card"><h4><code>bdd</code></h4><p>All 7 Gherkin scenarios run via <code>pytest-bdd 9.0.1</code> (kept separate from <code>ui</code> to avoid duplicate runs).</p></div>
       </div>
 
       <h3>Fixture Scopes in <code>conftest.py</code></h3>
@@ -1095,9 +1111,50 @@
       </div>
     </section>
 
-    <!-- 9. NEWMAN -->
-    <section id="newman">
+    <!-- 9. BDD LAYER -->
+    <section id="bdd-layer">
       <div class="sec-tag">Section 09</div>
+      <h2>BDD Layer (<code>pytest-bdd 9.0.1</code> · Gherkin · 7 Scenarios)</h2>
+      <p>
+        Behavior-Driven Development scenarios live under <code>tests/bdd/</code> and express core business journeys in plain-English
+        Gherkin <code>Given / When / Then</code> syntax. Rather than introducing a second test runner like Behave,
+        <strong><code>pytest-bdd</code></strong> runs natively inside Pytest—reusing the existing Page Objects, <code>test_user</code>
+        API fixture, <code>driver</code> fixture, <code>pytest-xdist</code> parallelism, Allure reporting, and inline base64 screenshot hook.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:22%;">Feature File</th><th style="width:24%;">Step Module</th><th style="width:16%;">Tags / Markers</th><th>Scenarios Covered</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>auth.feature</code></td>
+              <td><code>test_auth_steps.py</code></td>
+              <td><span class="badge-marker">bdd</span><span class="badge-marker">smoke</span><span class="badge-marker">e2e</span><span class="badge-marker">regression</span></td>
+              <td>API-provisioned customer login/logout + Invalid credentials <code>Scenario Outline</code> (2 Examples rows) — <strong>3 tests</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>cart.feature</code></td>
+              <td><code>test_cart_steps.py</code></td>
+              <td><span class="badge-marker">bdd</span><span class="badge-marker">smoke</span><span class="badge-marker">regression</span></td>
+              <td>Product search <code>Scenario Outline</code> (<code>Top</code>, <code>Dress</code>) + Add &amp; remove product from cart — <strong>3 tests</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>checkout.feature</code></td>
+              <td><code>test_checkout_steps.py</code></td>
+              <td><span class="badge-marker">bdd</span><span class="badge-marker">e2e</span><span class="badge-marker">regression</span></td>
+              <td>Full hybrid E2E checkout: API creates user → UI login → search &amp; add <em>"Blue Top"</em> → verify address → pay with <code>fake_card()</code> → assert <code>ORDER PLACED</code> → API deletes user — <strong>1 test</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>Shared Context &amp; Steps:</strong> <code>tests/bdd/step_defs/conftest.py</code> provides a function-scoped <code>bdd_context</code> dictionary (keeping parallel <code>xdist</code> workers isolated) and reusable steps (<code>Given a registered customer exists</code>, login, search &amp; add to cart, and cart assertion).</li>
+        <li><strong>No Duplicate Execution:</strong> BDD scenarios are tagged <code>@bdd</code> (without <code>@ui</code>) so <code>pytest -m ui</code> runs the 7 classic POM tests and <code>pytest -m bdd</code> runs the 7 Gherkin scenarios independently.</li>
+      </ul>
+    </section>
+
+    <!-- 10. NEWMAN -->
+    <section id="newman">
+      <div class="sec-tag">Section 10</div>
       <h2>Postman / Newman Suite &amp; CSV Data-Driven Testing</h2>
       <p>
         The Postman v2.1 collection at <code>postman/collections/automation_exercise_api.postman_collection.json</code> mirrors the
@@ -1140,13 +1197,13 @@
       </ol>
     </section>
 
-    <!-- 10. DOCKER -->
+    <!-- 11. DOCKER -->
     <section id="docker">
-      <div class="sec-tag">Section 10</div>
+      <div class="sec-tag">Section 11</div>
       <h2>Docker &amp; Docker Compose Architecture</h2>
       <p>
         Docker eliminates "works on my machine" browser/driver mismatches. Any developer or CI node can execute API tests,
-        headless Chrome, headless Firefox, or Newman with identical pinned toolchains and zero local browser installation.
+        headless Chrome, headless Firefox, BDD scenarios, or Newman with identical pinned toolchains and zero local browser installation.
       </p>
       <div class="card-grid">
         <div class="card">
@@ -1155,7 +1212,7 @@
             <li><strong>Base Image:</strong> <code>python:3.12-slim</code> with <code>PYTHONDONTWRITEBYTECODE=1</code>, <code>PYTHONUNBUFFERED=1</code>, and <code>PIP_NO_CACHE_DIR=1</code>.</li>
             <li><strong>System Packages:</strong> <code>chromium</code>, <code>chromium-driver</code>, <code>firefox-esr</code>, <code>curl</code>, <code>ca-certificates</code>, <code>nodejs</code>, and <code>npm</code> (apt lists cleaned).</li>
             <li><strong>Newman Layer:</strong> Global <code>npm install -g newman newman-reporter-htmlextra</code>.</li>
-            <li><strong>Python Layer:</strong> Upgrades <code>pip</code> and installs pinned <code>requirements.txt</code>.</li>
+            <li><strong>Python Layer:</strong> Upgrades <code>pip</code> and installs pinned <code>requirements.txt</code> (including <code>pytest-bdd==9.0.1</code>).</li>
             <li><strong>Pre-fetched <code>geckodriver</code>:</strong> Runs Selenium Manager during build to fetch the exact driver matching <code>firefox-esr</code> and copies it to <code>/usr/local/bin/geckodriver</code> (<code>+x</code>), eliminating parallel <code>pytest -n 2</code> download race errors.</li>
             <li><strong>Default <code>CMD</code>:</strong> <code>pytest -n auto -m smoke --browser=chrome --headless=true</code>.</li>
           </ul>
@@ -1163,9 +1220,10 @@
         <div class="card">
           <h4><code>docker-compose.yml</code> &amp; <code>.dockerignore</code></h4>
           <ul>
-            <li><strong>Shared YAML Anchor:</strong> <code>x-test-image: &amp;test-image</code> assigns <code>image: hybrid-ecommerce-automation:latest</code> and <code>build: .</code> across all three services so Compose builds and reuses one image instead of duplicating builds.</li>
+            <li><strong>Shared YAML Anchor:</strong> <code>x-test-image: &amp;test-image</code> assigns <code>image: hybrid-ecommerce-automation:latest</code> and <code>build: .</code> across all four services so Compose builds and reuses one image instead of duplicating builds.</li>
             <li><strong><code>api-tests</code>:</strong> runs <code>pytest -n auto -m api</code>.</li>
             <li><strong><code>ui-tests</code>:</strong> sets <code>shm_size: "2gb"</code> (avoids Docker's 64 MB <code>/dev/shm</code> browser crashes) and runs <code>pytest -n 2 -m ui --browser=${BROWSER:-chrome} --headless=true</code>.</li>
+            <li><strong><code>bdd-tests</code>:</strong> sets <code>shm_size: "2gb"</code> and runs <code>pytest -n 2 -m bdd --browser=${BROWSER:-chrome} --headless=true</code>.</li>
             <li><strong><code>newman</code>:</strong> runs <code>bash postman/run_newman.sh</code>.</li>
             <li><strong>Bind Mounts &amp; Env:</strong> all services mount <code>./reports:/app/reports</code> and load optional <code>.env</code> (<code>required: false</code>).</li>
             <li><strong><code>.dockerignore</code>:</strong> excludes <code>.git/</code>, <code>.github/</code>, <code>.venv/</code>, <code>reports/</code>, <code>.env</code>, caches, and logs—keeping the build context ~<strong>5.3 KB</strong>.</li>
@@ -1174,9 +1232,9 @@
       </div>
     </section>
 
-    <!-- 11. CI/CD -->
+    <!-- 12. CI/CD -->
     <section id="cicd">
-      <div class="sec-tag">Section 11</div>
+      <div class="sec-tag">Section 12</div>
       <h2>CI/CD Pipelines (<code>.github/workflows/ci.yml</code>) — Full Verbose Breakdown</h2>
       <p>
         The GitHub Actions workflow named <strong>Hybrid E-Commerce QA Pipeline</strong> orchestrates parallel testing,
@@ -1186,8 +1244,8 @@
 
       <h3>Workflow Triggers, Permissions &amp; Concurrency</h3>
       <ul>
-        <li><strong><code>push</code> to <code>main</code>:</strong> Runs all 4 test jobs plus report generation and GitHub Pages deployment.</li>
-        <li><strong><code>pull_request</code> targeting <code>main</code>:</strong> Runs all 4 test jobs for PR gating; skips <code>publish-report</code> so unmerged PRs never overwrite live GitHub Pages.</li>
+        <li><strong><code>push</code> to <code>main</code>:</strong> Runs all 5 test jobs plus report generation and GitHub Pages deployment.</li>
+        <li><strong><code>pull_request</code> targeting <code>main</code>:</strong> Runs all 5 test jobs for PR gating; skips <code>publish-report</code> so unmerged PRs never overwrite live GitHub Pages.</li>
         <li><strong><code>schedule</code> (<code>cron: "30 2 * * *"</code>):</strong> Automated <strong>daily regression run at 02:30 UTC (08:00 AM IST)</strong> on <code>main</code>. <em>(Note: GitHub pauses cron schedules after 60 days of repository inactivity and may start jobs a few minutes late during peak UTC windows.)</em></li>
         <li><strong><code>workflow_dispatch</code>:</strong> Allows one-click manual execution from the GitHub Actions tab at any time.</li>
         <li><strong>Permissions:</strong> <code>contents: read</code>, <code>pages: write</code>, <code>id-token: write</code> (minimum scope required for OIDC-based GitHub Pages deployment).</li>
@@ -1210,7 +1268,7 @@
       <div class="job-card">
         <div class="job-head">
           <span class="job-name">Job 1 — <code>api-pytest</code> ("API Tests (Pytest)")</span>
-          <span class="job-meta">ubuntu-latest · Python 3.12 · ~18–21s</span>
+          <span class="job-meta">ubuntu-latest · Python 3.12 · ~18–25s</span>
         </div>
         <ol>
           <li>Checks out code with <code>actions/checkout@v4</code>.</li>
@@ -1225,7 +1283,7 @@
       <div class="job-card">
         <div class="job-head">
           <span class="job-name">Job 2 — <code>newman-api</code> ("API Tests (Postman / Newman)")</span>
-          <span class="job-meta">ubuntu-latest · Node.js 20 · ~22–24s</span>
+          <span class="job-meta">ubuntu-latest · Node.js 20 · ~22–26s</span>
         </div>
         <ol>
           <li>Checks out code and sets up Node <code>20</code> via <code>actions/setup-node@v4</code>.</li>
@@ -1239,7 +1297,7 @@
       <div class="job-card">
         <div class="job-head">
           <span class="job-name">Jobs 3 &amp; 4 — <code>ui-pytest</code> Matrix (<code>chrome</code> &amp; <code>firefox</code>)</span>
-          <span class="job-meta">ubuntu-latest · fail-fast: false · Chrome ~50s · Firefox ~1m20s</span>
+          <span class="job-meta">ubuntu-latest · fail-fast: false · Chrome ~55s · Firefox ~1m20s</span>
         </div>
         <ol>
           <li>Checks out code and runs the <strong>Check target reachability</strong> preflight step <em>first</em> (saves time if runner IP is blocked before installing browsers).</li>
@@ -1252,24 +1310,37 @@
 
       <div class="job-card">
         <div class="job-head">
-          <span class="job-name">Job 5 — <code>publish-report</code> ("Build &amp; Publish Allure Report")</span>
-          <span class="job-meta">needs: [api-pytest, ui-pytest, newman-api] · main non-PR · environment: github-pages · ~17s</span>
+          <span class="job-name">Job 5 — <code>bdd-pytest</code> ("BDD Scenarios (pytest-bdd · chrome)")</span>
+          <span class="job-meta">ubuntu-latest · Python 3.12 · Chrome · ~50–65s</span>
+        </div>
+        <ol>
+          <li>Checks out code and runs the <strong>Check target reachability</strong> preflight step.</li>
+          <li>Sets up Python <code>3.12</code> (pip cached), installs <code>requirements.txt</code> (including <code>pytest-bdd==9.0.1</code>), and installs Chrome via <code>browser-actions/setup-chrome@v1</code>.</li>
+          <li>Runs <code>pytest -n 2 -m bdd --browser=chrome --headless=true --reruns 1 --alluredir=reports/allure-results-bdd --html=reports/pytest_bdd_chrome.html --self-contained-html</code>.</li>
+          <li>Uploads <code>bdd-pytest-reports</code> containing Allure results, self-contained BDD HTML report, and <code>reports/screenshots/</code>.</li>
+        </ol>
+      </div>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Job 6 — <code>publish-report</code> ("Build &amp; Publish Allure Report")</span>
+          <span class="job-meta">needs: [api-pytest, ui-pytest, bdd-pytest, newman-api] · main non-PR · environment: github-pages · ~20s</span>
         </div>
         <ol>
           <li><strong>Checkout repo (<code>actions/checkout@v4</code>):</strong> Makes <code>docs/</code> (this documentation and sidebar injector) available to the publishing job.</li>
           <li><strong>Download artifacts:</strong> Downloads all uploaded job artifacts into <code>artifacts/</code> with <code>continue-on-error: true</code> (resilient if a job was skipped).</li>
-          <li><strong>Merge results:</strong> Uses <code>find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2&gt;/dev/null || true' _ {} \;</code> (avoiding the unexpanded literal-glob bug) and copies Newman HTML/XML plus API, Chrome, and Firefox <code>pytest-html</code> files into <code>public/</code>. Logs the exact count of merged Allure result files.</li>
-          <li><strong>Java 17 &amp; Allure CLI <code>2.46.2</code>:</strong> Uses <code>actions/setup-java@v4</code> (Temurin 17), downloads official Allure <code>2.46.2</code> tarball directly from GitHub releases (replacing the broken Docker-based <code>simple-elf/allure-report-action@v1.10</code>), and runs <code>allure generate allure-results -o public/allure --clean</code>.</li>
-          <li><strong>Embed Project Documentation in Allure Sidebar:</strong> Copies <code>docs/</code> into both <code>public/allure/docs/</code> and <code>public/docs/</code>, and injects <code>&lt;script defer src="./docs/documentation-injector.js"&gt;&lt;/script&gt;</code> right before <code>&lt;/body&gt;</code> in <code>public/allure/index.html</code> so <strong>Documentation</strong> appears directly inside Allure's left navigation sidebar (and at <code>./allure/#documentation</code>).</li>
-          <li><strong>Generate <code>public/index.html</code> Hub:</strong> Dynamically builds a clean dashboard linking to every report that was produced (Documentation, Merged Allure, API HTML, Chrome UI HTML, Firefox UI HTML, Newman HTML).</li>
+          <li><strong>Merge results:</strong> Uses <code>find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2&gt;/dev/null || true' _ {} \;</code> and copies Newman HTML/XML plus API, Chrome, Firefox, and BDD <code>pytest-html</code> files into <code>public/</code>. Logs the exact count of merged Allure result files.</li>
+          <li><strong>Java 17 &amp; Allure CLI <code>2.46.2</code>:</strong> Uses <code>actions/setup-java@v4</code> (Temurin 17), downloads official Allure <code>2.46.2</code> tarball directly from GitHub releases, and runs <code>allure generate allure-results -o public/allure --clean</code>.</li>
+          <li><strong>Embed Project Documentation into Allure Sidebar:</strong> Copies <code>docs/</code> into both <code>public/allure/docs/</code> and <code>public/docs/</code>, and injects <code>&lt;script defer src="./docs/documentation-injector.js"&gt;&lt;/script&gt;</code> right before <code>&lt;/body&gt;</code> in <code>public/allure/index.html</code> so <strong>Documentation</strong> appears directly inside Allure's left navigation sidebar (and at <code>./allure/#documentation</code>).</li>
+          <li><strong>Generate <code>public/index.html</code> Hub:</strong> Dynamically builds a clean dashboard linking to every report that was produced (Documentation, Merged Allure, API HTML, Chrome UI HTML, Firefox UI HTML, BDD HTML, Newman HTML).</li>
           <li><strong>Upload &amp; Deploy:</strong> Uploads <code>combined-qa-report</code> as a workflow artifact, calls <code>actions/configure-pages@v5</code>, <code>actions/upload-pages-artifact@v3</code>, and <code>actions/deploy-pages@v4</code> to publish live with HTTPS enforced at <a href="https://supriyo-rudra.github.io/hybrid-ecommerce-automation/" target="_blank" rel="noopener">supriyo-rudra.github.io/hybrid-ecommerce-automation</a>.</li>
         </ol>
       </div>
     </section>
 
-    <!-- 12. HARDENING & QUICK START -->
+    <!-- 13. HARDENING & QUICK START -->
     <section id="hardening">
-      <div class="sec-tag">Section 12</div>
+      <div class="sec-tag">Section 13</div>
       <h2>Hardening Fixes Log, Troubleshooting &amp; Quick Start</h2>
 
       <h3>Issues Identified &amp; Hardened in This Repository</h3>
@@ -1300,8 +1371,9 @@ pip install -r requirements.txt &amp;&amp; cp .env.example .env
 # 2. Pytest runs (markers: smoke, regression, api, ui, e2e)
 pytest -n auto -m api                                    # 14 parallel REST API tests (~3s)
 pytest -n 2 -m ui --browser=chrome --headless=true       # 7 Chrome UI &amp; E2E tests
+pytest -n 2 -m bdd --browser=chrome --headless=true      # 7 Gherkin pytest-bdd scenarios
 pytest -m "ui and smoke" --browser=chrome --headless=true
-pytest -m e2e --browser=chrome --headless=true           # Hybrid API+UI E2E tests
+pytest -m e2e --browser=chrome --headless=true           # Hybrid API+UI E2E tests (UI + BDD)
 pytest -m ui --browser=firefox --headless=false          # Visible Firefox debugging
 
 # 3. Postman + Newman CLI (auto-fetches htmlextra via npx if needed)
@@ -1311,6 +1383,7 @@ bash postman/run_newman.sh
 docker compose run --rm api-tests
 docker compose run --rm ui-tests
 BROWSER=firefox docker compose run --rm ui-tests
+docker compose run --rm bdd-tests
 docker compose run --rm newman</code></pre>
 
       <div class="callout callout-info">

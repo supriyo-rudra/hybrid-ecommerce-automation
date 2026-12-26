@@ -1,10 +1,21 @@
-# Hybrid UI + API E-Commerce Automation Framework
+# Hybrid UI + API + BDD E-Commerce Automation Framework
 
 ![CI Pipeline](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/ci.yml/badge.svg)
 
-This repo is an end-to-end test automation framework built for [Automation Exercise](https://automationexercise.com/) using **Python, Pytest, Selenium WebDriver, Postman/Newman, Docker, and GitHub Actions**.
+This repo is an end-to-end test automation framework built for [Automation Exercise](https://automationexercise.com/) using **Python, Pytest, Selenium WebDriver, pytest-bdd (Gherkin), Postman/Newman, Docker, and GitHub Actions**.
 
-I built it to avoid slow, flaky UI-only test setups. Instead of signing up and deleting accounts through the browser before every test, a Pytest fixture (`test_user`) creates a unique user via the REST API, the Selenium test runs the main user journey, and the API deletes the account during teardown.
+I built it to avoid slow, flaky UI-only test setups. Instead of signing up and deleting accounts through the browser before every test, a Pytest fixture (`test_user`) creates a unique user via the REST API, the Selenium / BDD test runs the main user journey, and the API deletes the account during teardown.
+
+---
+
+## Live Reports & Embedded Documentation
+
+GitHub Pages publishes all reports automatically from `main` (including an embedded **Documentation** tab inside the Allure sidebar):
+
+- **Reports Hub:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/
+- **Allure Report (Merged API + UI + BDD + Sidebar Docs):** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/
+- **Documentation inside Allure:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/allure/#documentation
+- **Standalone Documentation:** https://supriyo-rudra.github.io/hybrid-ecommerce-automation/docs/
 
 ---
 
@@ -12,25 +23,30 @@ I built it to avoid slow, flaky UI-only test setups. Instead of signing up and d
 
 ```mermaid
 flowchart LR
-    API["Pytest API Suite\n(requests + jsonschema)"] --> APP["Automation Exercise\nWeb UI + REST API"]
-    UI["Pytest UI & E2E Suite\n(Selenium POM)"] --> APP
-    NM["Postman + Newman CLI\n(CSV Data + Schema)"] --> APP
-    API --> REP["Allure + pytest-html\n+ Failure Screenshots"]
+    API["Pytest API Suite\n(requests + jsonschema · 14)"] --> APP["Automation Exercise\nWeb UI + REST API"]
+    UI["Pytest UI & E2E Suite\n(Selenium POM · 7)"] --> APP
+    BDD["pytest-bdd Scenarios\n(Gherkin + POM · 7)"] --> APP
+    NM["Postman + Newman CLI\n(CSV DDT + Schema · 23 reqs)"] --> APP
+    API --> REP["Allure 2.46.2 + pytest-html\n+ Base64 Failure Screenshots"]
     UI --> REP
+    BDD --> REP
     NM --> REP
-    REP --> GHP["GitHub Pages"]
+    REP --> GHP["GitHub Pages + Sidebar Docs"]
 ```
 
 ---
 
-## Latest Local Test Run
+## Latest Verified Test Runs
 
 | Suite | Command | Result | Duration |
 | :--- | :--- | :--- | :--- |
-| API (parallel, 14 workers) | `pytest -n auto -m api` | 14 / 14 passed | 14.90s |
-| Chrome UI & E2E (2 workers) | `pytest -n 2 -m ui --browser=chrome --headless=true` | 7 / 7 passed | 83.09s |
+| API (parallel) | `pytest -n auto -m api` | 14 / 14 passed | 2.68s–3.38s |
+| Chrome UI & E2E | `pytest -n 2 -m ui --browser=chrome --headless=true` | 7 / 7 passed | 20.71s (Docker) |
+| Firefox UI & E2E | `BROWSER=firefox docker compose run --rm ui-tests` | 7 / 7 passed | 44.39s (Docker) |
+| BDD Scenarios (`pytest-bdd`) | `pytest -n 2 -m bdd --browser=chrome --headless=true` | 7 / 7 passed | 28.35s |
+| Postman + Newman CLI | `bash postman/run_newman.sh` | 23 / 23 reqs passed | ~4–5.5s |
 
-Tested on Windows 11 with Python 3.15, headless Chrome, zero `time.sleep()` calls, and zero retries. Firefox UI and Newman CLI are configured to run in Docker and GitHub Actions.
+All browser tests run with zero `time.sleep()` calls using explicit `WebDriverWait` conditions and ad-overlay recovery.
 
 ---
 
@@ -50,24 +66,37 @@ Tested on Windows 11 with Python 3.15, headless Chrome, zero `time.sleep()` call
 - Add product to cart, verify cart contents, remove item, and confirm cart is empty
 - Full checkout E2E: API creates user -> UI logs in -> searches & adds product -> checks delivery address -> submits fake card -> verifies `ORDER PLACED` -> API deletes user
 
-### 3. Postman + Newman (`postman/`)
+### 3. BDD Scenarios (`tests/bdd/`, `pytest-bdd` / Gherkin) — 7 scenarios
+Plain-English feature files reusing the exact same Page Objects, `test_user` fixture, `driver` fixture, and base64 screenshot hook (tagged `@bdd` separately from `@ui` so nothing runs twice):
+- `auth.feature` — API-provisioned login/logout + invalid credentials `Scenario Outline` (2 examples)
+- `cart.feature` — Product search `Scenario Outline` (`Top`, `Dress`) + add & remove product from cart
+- `checkout.feature` — Full hybrid API-setup -> UI purchase -> API-cleanup E2E checkout scenario
+
+### 4. Postman + Newman (`postman/`) — 23 requests (14 + 9 CSV DDT)
 - `01 - Catalog & Search`: Products/Brands schema checks, response time `< 5000ms`, and CSV data-driven search (`postman/data/search_terms.csv`)
 - `02 - Account Lifecycle`: Chained environment variables across `Create -> Get -> Verify Login -> Update -> Delete`
 - `03 - Negative, Boundary & Method Checks`: `400`, `404`, and `405` validations
 
 > **Two quirks about Automation Exercise worth knowing:**
 > 1. Most endpoints return HTTP `200` even for `201`, `400`, `404`, and `405`, putting the real code inside the JSON `responseCode` field. Both Pytest and Postman check both values.
-> 2. Cart and checkout do not have public REST APIs on this site, so those flows are tested through Selenium UI tests instead of Postman/API tests.
+> 2. Cart and checkout do not have public REST APIs on this site, so those flows are tested through Selenium UI/BDD tests instead of Postman/API tests.
+
+---
+
+## Types of Testing Performed
+
+Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI · Hybrid End-to-End · REST API Integration · JSON Schema Contract Validation · CRUD Lifecycle · Negative & Boundary · HTTP Method (`405`) · Data-Driven Testing (Pytest + CSV) · **Behavior-Driven Development (BDD / Gherkin)** · Cross-Browser (Chrome & Firefox) · Parallel Execution (`pytest-xdist`) · SLA Latency Check (Newman `< 5000ms`).
 
 ---
 
 ## Key Design Choices
 
 - **No `time.sleep()` anywhere:** All browser waits live in `src/pages/base_page.py` using explicit `WebDriverWait`.
-- **Ad-overlay handling:** Automation Exercise shows Google ad iframes that occasionally trigger `ElementClickInterceptedException`. `BasePage.dismiss_ad_overlays()` clears them, with a JS click fallback if a click is still intercepted.
+- **Ad-overlay & vignette recovery:** Automation Exercise serves Google Auto Ads that can block or swallow clicks. `BasePage.dismiss_ad_overlays()` clears them before clicks, and `click_and_wait_for_url()` recovers once from swallowed clicks or `#google_vignette`.
 - **Parallel-safe test data:** `src/utils/data_factory.py` generates unique emails with `Faker` + `uuid4`, so running `pytest -n auto` never collides on duplicate accounts.
-- **Automatic failure screenshots:** `pytest_runtest_makereport` in `conftest.py` captures a PNG whenever a UI test fails and attaches it to both Allure and `pytest-html`.
-- **Retry on transient 5xx:** `APIClient` in `src/api/client.py` wraps `requests.Session` with `HTTPAdapter` retries for `500/502/503/504` responses and explicit request timeouts.
+- **Self-contained failure screenshots:** `pytest_runtest_makereport` in `conftest.py` captures PNGs on failure, attaches them to Allure, and embeds them as inline **base64** inside `pytest-html` (no broken external links).
+- **Retry on transient 5xx:** `APIClient` in `src/api/client.py` wraps `requests.Session` with `HTTPAdapter` retries for `500/502/503/504` responses, explicit timeouts, and HTTP 403 / non-JSON diagnostics.
+- **Reusable BDD layer:** `pytest-bdd` step definitions delegate directly to existing Page Objects and share per-scenario state via a function-scoped `bdd_context` fixture in `tests/bdd/step_defs/conftest.py`.
 
 ---
 
@@ -75,17 +104,20 @@ Tested on Windows 11 with Python 3.15, headless Chrome, zero `time.sleep()` call
 
 ```text
 hybrid-ecommerce-automation/
-├── .github/workflows/ci.yml    # Runs API, Newman, Chrome & Firefox UI on PRs and nightly
+├── .github/workflows/ci.yml    # 6-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages
+├── docs/
+│   ├── documentation-injector.js # Injects "Documentation" tab into Allure 2.46.2 sidebar
+│   └── index.html              # Full verbose technical docs (light/dark themes)
 ├── config/settings.py          # Loads URLs, browser, timeouts & report paths from env
-├── conftest.py                 # CLI flags, WebDriver setup, test_user fixture & screenshots
+├── conftest.py                 # CLI flags, WebDriver setup, test_user fixture & base64 screenshots
 ├── src/
 │   ├── api/
-│   │   ├── client.py           # requests.Session wrapper with retries and JSON parsing
+│   │   ├── client.py           # requests.Session wrapper with retries and diagnostics
 │   │   ├── catalog_api.py      # Products, brands & search endpoints
 │   │   ├── user_api.py         # Account CRUD & login verification endpoints
-│   │   └── schemas.py          # JSON schemas and check_schema() helper
+│   │   └── schemas.py          # Draft-07 JSON schemas and check_schema() helper
 │   ├── pages/
-│   │   ├── base_page.py        # Explicit waits, ad cleanup, safe click/type helpers
+│   │   ├── base_page.py        # Explicit waits, ad cleanup, click_and_wait_for_url()
 │   │   ├── home_page.py        # Top nav links and logged-in check
 │   │   ├── login_page.py       # Login form and error message lookup
 │   │   ├── products_page.py    # Search bar and add-to-cart popup
@@ -93,15 +125,19 @@ hybrid-ecommerce-automation/
 │   │   └── checkout_page.py    # Delivery address check, payment form, confirmation
 │   └── utils/data_factory.py   # make_user() and fake_card() helpers
 ├── tests/
-│   ├── api/                    # Catalog contract tests & user lifecycle tests
-│   └── ui/                     # Auth, search/cart & checkout E2E tests
+│   ├── api/                    # Catalog contract tests & user lifecycle tests (14)
+│   ├── ui/                     # Classic POM auth, search/cart & checkout E2E tests (7)
+│   └── bdd/
+│       ├── features/           # Gherkin feature files: auth, cart, checkout
+│       └── step_defs/          # Shared conftest + thin pytest-bdd step definitions (7)
 ├── postman/
-│   ├── collections/            # Postman v2.1 collection
+│   ├── collections/            # Postman v2.1 collection (3 folders, 14 requests)
 │   ├── environments/           # Base URL & chained runtime variables
 │   ├── data/search_terms.csv   # CSV rows for Newman data-driven search
-│   └── run_newman.sh           # Runs full collection + CSV search and exports reports
-├── Dockerfile
-├── docker-compose.yml
+│   └── run_newman.sh           # Runs full collection + CSV DDT; guarantees htmlextra output
+├── Dockerfile                  # python:3.12-slim + Chromium + Firefox ESR + geckodriver + Newman
+├── docker-compose.yml          # Shared image anchor across api-tests, ui-tests, bdd-tests, newman
+├── .dockerignore
 ├── pytest.ini
 ├── requirements.txt
 └── .env.example
@@ -128,62 +164,55 @@ cp .env.example .env
 
 ### 2. Pytest commands
 ```bash
-# Run API tests in parallel
+# Run API tests in parallel (14 tests)
 pytest -n auto -m api
 
 # Run UI smoke tests on headless Chrome
 pytest -m "ui and smoke" --browser=chrome --headless=true
 
-# Run UI tests on visible Firefox (useful for debugging)
+# Run all UI tests on Chrome or visible Firefox
+pytest -n 2 -m ui --browser=chrome --headless=true
 pytest -m ui --browser=firefox --headless=false
 
-# Run only the hybrid E2E checkout test
+# Run BDD (Gherkin / pytest-bdd) scenarios (7 scenarios)
+pytest -n 2 -m bdd --browser=chrome --headless=true
+
+# Run only hybrid E2E tests (UI + BDD)
 pytest -m e2e --browser=chrome --headless=true
 
 # Run everything marked regression
 pytest -m regression --browser=chrome --headless=true
 ```
 
-Markers defined in `pytest.ini`: `smoke`, `regression`, `api`, `ui`, `e2e`.
+Markers defined in `pytest.ini`: `smoke`, `regression`, `api`, `ui`, `e2e`, `bdd`.
 
 HTML reports are saved under `reports/` (for example `reports/pytest_report.html`), and Allure raw results go into `reports/allure-results/`.
 
 ### 3. Postman + Newman CLI
 ```bash
-npm install -g newman newman-reporter-htmlextra
 bash postman/run_newman.sh
 ```
-On Windows, run this inside **Git Bash** or **WSL**, or use Docker below.
+Uses globally installed `newman` + `newman-reporter-htmlextra` if available, or falls back to `npx --yes -p newman -p newman-reporter-htmlextra` automatically so `reports/newman/newman_report.html` is always generated.
 
 ### 4. Docker (no local browser setup needed)
 ```bash
 docker compose run --rm api-tests
 docker compose run --rm ui-tests
+BROWSER=firefox docker compose run --rm ui-tests
+docker compose run --rm bdd-tests
 docker compose run --rm newman
 ```
 Reports are mounted back to `./reports/`.
 
 ---
 
-## Postman/Newman vs. Pytest
-
-| Use Case | Postman + Newman | Python + Pytest |
-| :--- | :--- | :--- |
-| Quick manual testing & sharing collections | Easier (visual UI + single JSON file) | Takes more setup |
-| Chaining API setup into UI tests | Limited | Built in with fixtures |
-| Parallel runs with isolated data | Separate CLI invocations | Built in (`pytest-xdist`) |
-| Schema validation | Built in (`pm.response.to.have.jsonSchema`) | `jsonschema` helper in Python |
-
----
-
 ## CI/CD & Reports
 
-The workflow in `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatch, and a nightly schedule (`02:30 UTC` / `08:00 IST`).
+The workflow in `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatch, and a nightly schedule (`02:30 UTC` / `08:00 AM IST`).
 
-To publish reports online:
-1. Open the repo on GitHub and go to **Settings -> Pages**.
-2. Set **Source** to **GitHub Actions**.
-3. After the next run on `main`, GitHub Pages serves:
-   - Merged Allure report at `/allure`
-   - `pytest-html` reports for API, Chrome UI, and Firefox UI
-   - Newman `htmlextra` report
+Jobs executed:
+1. **`api-pytest`** — 14 parallel REST API tests
+2. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
+3. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
+4. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
+5. **`publish-report`** (`main` non-PR) — merges all Allure results via Allure CLI `2.46.2` on Java 17, injects the **Documentation** sidebar tab, builds `index.html`, uploads `combined-qa-report`, and deploys live to GitHub Pages.

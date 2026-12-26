@@ -1,22 +1,69 @@
 /*
- * Lightweight "Documentation" tab injector for Allure 2.46.2.
+ * Lightweight "Documentation" + "Previous Runs" tab injector for Allure 2.46.2.
  * - Zero feedback loops (only checks when sidebar DOM is missing, never observes subtree attributes)
- * - Lazy-creates the iframe only when the user opens Documentation (zero startup overhead)
+ * - Lazy-creates iframes only when a panel is opened (zero startup overhead)
  * - Syncs dark/light theme only when the theme value actually changes
+ * - Works from the live report (/allure/) and from archived reports (/allure/archive/<run>/)
  */
 (function () {
   "use strict";
 
-  const ITEM_ID = "allure-project-docs-item";
-  const LINK_ID = "allure-project-docs-link";
-  const FRAME_ID = "allure-project-docs-frame";
-  const HASH = "#documentation";
-  const DOCS_URL = "./docs/index.html";
+  const DOCS_HASH = "#documentation";
+  const RUNS_HASH = "#previous-runs";
 
-  let docsOpen = false;
+  const PANELS = {
+    docs: {
+      itemId: "allure-project-docs-item",
+      linkId: "allure-project-docs-link",
+      frameId: "allure-project-docs-frame",
+      hash: DOCS_HASH,
+      title: "Project Documentation",
+      label: "Documentation",
+      path: "docs/index.html",
+      icon:
+        '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>' +
+        '<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>' +
+        '<line x1="9" y1="7" x2="16" y2="7"></line>' +
+        '<line x1="9" y1="11" x2="14" y2="11"></line>',
+    },
+    runs: {
+      itemId: "allure-previous-runs-item",
+      linkId: "allure-previous-runs-link",
+      frameId: "allure-previous-runs-frame",
+      hash: RUNS_HASH,
+      title: "Previous Runs (Last 7)",
+      label: "Previous Runs",
+      path: "docs/previous-runs.html",
+      icon:
+        '<circle cx="12" cy="12" r="9"></circle>' +
+        '<polyline points="12 7 12 12 15.5 14"></polyline>',
+    },
+  };
+
+  let activePanel = null;
   let lastTheme = null;
   let scheduled = false;
   let themeBound = false;
+
+  function getReportRoot() {
+    const scripts = document.querySelectorAll("script[src]");
+    for (let i = 0; i < scripts.length; i += 1) {
+      const src = scripts[i].getAttribute("src") || "";
+      if (/(?:^|\/)docs\/documentation-injector\.js(?:\?|$)/.test(src)) {
+        try {
+          const abs = new URL(src, window.location.href).href;
+          return abs.replace(/docs\/documentation-injector\.js(?:\?.*)?$/, "");
+        } catch (_) {
+          /* ignore */
+        }
+      }
+    }
+    try {
+      return new URL("./", window.location.href).href;
+    } catch (_) {
+      return "./";
+    }
+  }
 
   function detectTheme() {
     const content = document.querySelector(".app__content") || document.body;
@@ -27,32 +74,53 @@
     return lum < 0.5 ? "dark" : "light";
   }
 
-  function syncThemeToFrame(force) {
-    const frame = document.getElementById(FRAME_ID);
-    if (!frame || !frame.contentWindow) return;
+  function buildPanelUrl(name, theme) {
+    const panel = PANELS[name];
+    const root = getReportRoot();
+    let url = root + panel.path;
+    const query = ["theme=" + encodeURIComponent(theme)];
+    if (name === "runs") {
+      // Archived reports live at <root>/archive/<run>/, but the manifest is shared at <root>/archive/runs.json.
+      let base = root;
+      const match = root.match(/^(.*\/)archive\/\d+\/$/);
+      if (match) base = match[1];
+      const viewingMatch = window.location.pathname.match(/\/archive\/(\d+)\//);
+      query.push("base=" + encodeURIComponent(base));
+      if (viewingMatch) query.push("viewing=" + encodeURIComponent(viewingMatch[1]));
+    }
+    return url + "?" + query.join("&");
+  }
+
+  function syncThemeToFrames(force) {
     const theme = detectTheme();
     if (!force && theme === lastTheme) return;
     lastTheme = theme;
-    frame.style.background = theme === "dark" ? "#0b1120" : "#ffffff";
-    try {
-      frame.contentWindow.postMessage({ type: "allure-docs-theme", theme }, "*");
-    } catch (_) {
-      /* ignore */
-    }
+    Object.keys(PANELS).forEach(function (name) {
+      const frame = document.getElementById(PANELS[name].frameId);
+      if (!frame) return;
+      frame.style.background = theme === "dark" ? "#0b1120" : "#ffffff";
+      if (!frame.src) return;
+      try {
+        frame.contentWindow.postMessage({ type: "allure-docs-theme", theme }, "*");
+      } catch (_) {
+        /* ignore */
+      }
+    });
   }
 
-  function getOrCreateFrame() {
+  function getOrCreateFrame(name) {
+    const panel = PANELS[name];
     const host = document.querySelector(".app__content");
     if (!host) return null;
 
-    let frame = document.getElementById(FRAME_ID);
+    let frame = document.getElementById(panel.frameId);
     if (!frame) {
       const theme = detectTheme();
       lastTheme = theme;
       frame = document.createElement("iframe");
-      frame.id = FRAME_ID;
-      frame.src = DOCS_URL + "?theme=" + encodeURIComponent(theme);
-      frame.title = "Project Documentation";
+      frame.id = panel.frameId;
+      frame.src = buildPanelUrl(name, theme);
+      frame.title = panel.title;
       frame.setAttribute("frameborder", "0");
       Object.assign(frame.style, {
         position: "absolute",
@@ -65,34 +133,44 @@
         display: "none",
       });
       frame.addEventListener("load", function () {
-        syncThemeToFrame(true);
+        syncThemeToFrames(true);
       });
       host.appendChild(frame);
     }
     return frame;
   }
 
-  function setActiveVisual(active) {
+  function setActiveVisual(activeName) {
     const menu = document.querySelector("ul.side-nav__menu");
-    const docsLink = document.getElementById(LINK_ID);
-    if (!menu || !docsLink) return;
+    if (!menu) return;
 
-    if (active) {
+    const ourLinks = Object.keys(PANELS)
+      .map(function (name) {
+        return document.getElementById(PANELS[name].linkId);
+      })
+      .filter(Boolean);
+
+    if (activeName) {
       menu.querySelectorAll("a.side-nav__link").forEach(function (el) {
-        if (el !== docsLink && el.classList.contains("side-nav__link_active")) {
+        if (ourLinks.indexOf(el) === -1 && el.classList.contains("side-nav__link_active")) {
           el.dataset.docsPrevActive = "1";
           el.classList.remove("side-nav__link_active");
         }
       });
-      if (!docsLink.classList.contains("side-nav__link_active")) {
-        docsLink.classList.add("side-nav__link_active");
-        docsLink.setAttribute("aria-current", "page");
+      const target = document.getElementById(PANELS[activeName].linkId);
+      if (target) {
+        if (!target.classList.contains("side-nav__link_active")) {
+          target.classList.add("side-nav__link_active");
+          target.setAttribute("aria-current", "page");
+        }
       }
     } else {
-      if (docsLink.classList.contains("side-nav__link_active")) {
-        docsLink.classList.remove("side-nav__link_active");
-        docsLink.removeAttribute("aria-current");
-      }
+      ourLinks.forEach(function (link) {
+        if (link.classList.contains("side-nav__link_active")) {
+          link.classList.remove("side-nav__link_active");
+          link.removeAttribute("aria-current");
+        }
+      });
       menu.querySelectorAll("a.side-nav__link[data-docs-prev-active='1']").forEach(function (el) {
         el.classList.add("side-nav__link_active");
         delete el.dataset.docsPrevActive;
@@ -100,41 +178,51 @@
     }
   }
 
-  function openDocs(updateHash) {
-    const frame = getOrCreateFrame();
+  function openPanel(name, updateHash) {
+    const panel = PANELS[name];
+    const frame = getOrCreateFrame(name);
     if (!frame) return;
-    docsOpen = true;
+
+    Object.keys(PANELS).forEach(function (other) {
+      if (other === name) return;
+      const otherFrame = document.getElementById(PANELS[other].frameId);
+      if (otherFrame && otherFrame.style.display !== "none") {
+        otherFrame.style.display = "none";
+      }
+    });
+
+    activePanel = name;
     if (frame.style.display !== "block") {
       frame.style.display = "block";
     }
-    syncThemeToFrame(false);
-    setActiveVisual(true);
-    if (updateHash && window.location.hash !== HASH) {
-      history.pushState({ docs: true }, "", HASH);
+    syncThemeToFrames(true);
+    setActiveVisual(name);
+    if (updateHash && window.location.hash !== panel.hash) {
+      history.pushState({ injectorPanel: name }, "", panel.hash);
     }
   }
 
-  function closeDocs() {
-    const frame = document.getElementById(FRAME_ID);
+  function closeActive() {
+    if (!activePanel) return;
+    const frame = document.getElementById(PANELS[activePanel].frameId);
     if (frame && frame.style.display !== "none") {
       frame.style.display = "none";
     }
-    if (docsOpen) {
-      docsOpen = false;
-      setActiveVisual(false);
-    }
+    activePanel = null;
+    setActiveVisual(null);
   }
 
-  function buildDocsNavItem() {
+  function buildNavItem(name) {
+    const panel = PANELS[name];
     const li = document.createElement("li");
-    li.id = ITEM_ID;
+    li.id = panel.itemId;
     li.className = "side-nav__item";
 
     const a = document.createElement("a");
-    a.id = LINK_ID;
+    a.id = panel.linkId;
     a.className = "side-nav__link";
-    a.href = HASH;
-    a.title = "Project Documentation";
+    a.href = panel.hash;
+    a.title = panel.title;
 
     const iconLane = document.createElement("span");
     iconLane.className = "side-nav__icon-lane";
@@ -145,15 +233,12 @@
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" ' +
       'stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
       'stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>' +
-      '<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>' +
-      '<line x1="9" y1="7" x2="16" y2="7"></line>' +
-      '<line x1="9" y1="11" x2="14" y2="11"></line>' +
+      panel.icon +
       "</svg>";
 
     const text = document.createElement("span");
     text.className = "side-nav__text";
-    text.textContent = "Documentation";
+    text.textContent = panel.label;
 
     iconLane.appendChild(icon);
     a.appendChild(iconLane);
@@ -163,10 +248,16 @@
     a.addEventListener("click", function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
-      openDocs(true);
+      openPanel(name, true);
     });
 
     return li;
+  }
+
+  function panelForHash(hash) {
+    return Object.keys(PANELS).find(function (name) {
+      return PANELS[name].hash === hash;
+    });
   }
 
   function bindThemeButton() {
@@ -178,7 +269,7 @@
       // Wait one frame for Allure to apply the new theme CSS
       requestAnimationFrame(function () {
         setTimeout(function () {
-          syncThemeToFrame(false);
+          syncThemeToFrames(false);
         }, 50);
       });
     });
@@ -188,25 +279,32 @@
     const menu = document.querySelector("ul.side-nav__menu");
     if (!menu) return false;
 
-    if (!document.getElementById(ITEM_ID)) {
-      menu.appendChild(buildDocsNavItem());
-    }
+    Object.keys(PANELS).forEach(function (name) {
+      if (!document.getElementById(PANELS[name].itemId)) {
+        menu.appendChild(buildNavItem(name));
+      }
+    });
 
-    // Event delegation: single listener handles closing docs on any native Allure link click
+    // Event delegation: single listener handles closing panels on any native Allure link click
     if (menu.dataset.docsDelegated !== "1") {
       menu.dataset.docsDelegated = "1";
       menu.addEventListener("click", function (ev) {
         const link = ev.target && ev.target.closest ? ev.target.closest("a.side-nav__link") : null;
-        if (link && link.id !== LINK_ID && docsOpen) {
-          closeDocs();
+        if (!link) return;
+        const isOurs = Object.keys(PANELS).some(function (name) {
+          return link.id === PANELS[name].linkId;
+        });
+        if (!isOurs && activePanel) {
+          closeActive();
         }
       });
     }
 
     bindThemeButton();
 
-    if (window.location.hash === HASH && !docsOpen) {
-      openDocs(false);
+    const fromHash = panelForHash(window.location.hash);
+    if (fromHash && activePanel !== fromHash) {
+      openPanel(fromHash, false);
     }
     return true;
   }
@@ -221,24 +319,28 @@
   }
 
   window.addEventListener("hashchange", function () {
-    if (window.location.hash === HASH) {
-      openDocs(false);
-    } else if (docsOpen) {
-      closeDocs();
+    const fromHash = panelForHash(window.location.hash);
+    if (fromHash) {
+      openPanel(fromHash, false);
+    } else if (activePanel) {
+      closeActive();
     }
   });
 
   // Watch ONLY for structural sidebar mounts (no attribute observation -> zero loops!)
   const navObserver = new MutationObserver(function () {
-    if (!document.getElementById(ITEM_ID)) {
+    if (
+      !document.getElementById(PANELS.docs.itemId) ||
+      !document.getElementById(PANELS.runs.itemId)
+    ) {
       scheduleCheck();
     }
   });
 
   // Watch root theme attribute directly (no subtree!) so dark/light toggles stay synced
   const themeObserver = new MutationObserver(function () {
-    if (docsOpen) {
-      syncThemeToFrame(false);
+    if (activePanel) {
+      syncThemeToFrames(false);
     }
   });
 

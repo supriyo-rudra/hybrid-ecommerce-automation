@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Previous Runs — Hybrid E-Commerce QA Reports</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f8fafc;
+    --bg-card: #ffffff;
+    --text: #1e293b;
+    --text-strong: #0f172a;
+    --text-muted: #64748b;
+    --border: #cbd5e1;
+    --border-soft: #e2e8f0;
+    --accent: #0f766e;
+    --accent-soft: #f0fdfa;
+    --accent-badge: #ccfbf1;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --bad: #b91c1c;
+    --bad-bg: #fee2e2;
+    --warn: #92400e;
+    --warn-bg: #fffbeb;
+    --stripe: #f8fafc;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  html[data-theme="dark"] {
+    --bg: #0b1120;
+    --bg-soft: #111827;
+    --bg-card: #0f172a;
+    --text: #e2e8f0;
+    --text-strong: #f8fafc;
+    --text-muted: #94a3b8;
+    --border: #334155;
+    --border-soft: #1e293b;
+    --accent: #2dd4bf;
+    --accent-soft: rgba(15, 118, 110, 0.2);
+    --accent-badge: rgba(45, 212, 191, 0.16);
+    --ok: #4ade80;
+    --ok-bg: rgba(22, 163, 74, 0.18);
+    --bad: #f87171;
+    --bad-bg: rgba(220, 38, 38, 0.18);
+    --warn: #fcd34d;
+    --warn-bg: rgba(180, 83, 9, 0.16);
+    --stripe: #0f172a;
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 28px 28px 44px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    line-height: 1.25;
+    color: var(--text-strong);
+  }
+
+  .subtitle {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .head-link {
+    display: inline-block;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg-card);
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .head-link:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    background: var(--bg-soft);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .table-wrap {
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    overflow-x: auto;
+    background: var(--bg-card);
+    box-shadow: var(--shadow);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 760px;
+  }
+
+  th {
+    text-align: left;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    background: var(--bg-soft);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:nth-child(even) { background: var(--stripe); }
+
+  .run-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .run-number {
+    font-weight: 700;
+    color: var(--text-strong);
+    white-space: nowrap;
+  }
+
+  .run-meta {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .badge-pass { color: var(--ok); background: var(--ok-bg); }
+  .badge-fail { color: var(--bad); background: var(--bad-bg); }
+  .badge-latest { color: var(--accent); background: var(--accent-badge); margin-left: 6px; }
+  .badge-viewing { color: var(--warn); background: var(--warn-bg); margin-left: 6px; }
+
+  .id-link {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .id-link:hover { text-decoration: underline; }
+
+  .muted { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+
+  .tests { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tests small { display: block; color: var(--text-muted); font-size: 11px; }
+
+  .open-link {
+    display: inline-block;
+    padding: 6px 11px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  html[data-theme="dark"] .open-link { color: #042f2e; }
+  .open-link:hover { filter: brightness(1.08); }
+
+  .empty {
+    padding: 28px 20px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: var(--bg-soft);
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  .empty strong { display: block; color: var(--text-strong); margin-bottom: 4px; font-size: 15px; }
+  .empty code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 640px) {
+    body { padding: 18px 14px 32px; }
+  }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>Previous Runs</h1>
+      <p class="subtitle">Last 7 pipeline runs with full Allure reports, run numbers and GitHub Actions run IDs.</p>
+    </div>
+    <a class="head-link" id="actionsLink" href="#" target="_blank" rel="noopener">Open GitHub Actions</a>
+  </div>
+
+  <div class="summary" id="summary"></div>
+  <div id="content"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var html = document.documentElement;
+      var params = new URLSearchParams(window.location.search);
+      var base = params.get("base") || "./";
+      if (base.charAt(base.length - 1) !== "/") base += "/";
+      var viewing = params.get("viewing") || "";
+
+      function applyTheme(theme) {
+        if (theme === "dark" || theme === "light") {
+          html.setAttribute("data-theme", theme);
+        }
+      }
+
+      if (params.get("theme") === "dark" || params.get("theme") === "light") {
+        applyTheme(params.get("theme"));
+      }
+
+      window.addEventListener("message", function (ev) {
+        if (ev.data && ev.data.type === "allure-docs-theme") {
+          applyTheme(ev.data.theme);
+        }
+      });
+
+      function esc(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatDate(value) {
+        if (!value) return "—";
+        var d = new Date(value);
+        if (isNaN(d.getTime())) return String(value);
+        return d.toLocaleString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      }
+
+      function isPass(entry) {
+        var stats = entry.statistic || {};
+        if ((stats.failed || 0) > 0 || (stats.broken || 0) > 0) return false;
+        if (entry.status === "failed" || entry.status === "broken") return false;
+        return true;
+      }
+
+      function totalOf(entry) {
+        var stats = entry.statistic || {};
+        return stats.total != null ? stats.total : 0;
+      }
+
+      function render(data) {
+        var runs = Array.isArray(data.runs) ? data.runs : [];
+        var summary = document.getElementById("summary");
+        var content = document.getElementById("content");
+
+        if (data.actions_url) {
+          var actionsLink = document.getElementById("actionsLink");
+          actionsLink.href = data.actions_url;
+          actionsLink.classList.remove("hidden");
+        }
+
+        if (!runs.length) {
+          content.innerHTML =
+            '<div class="empty"><strong>No archived reports yet</strong>' +
+            "Archived reports are published on the next main-branch pipeline run. " +
+            "Run history is available under the Allure <em>Trends</em> widget in the meantime.</div>";
+          return;
+        }
+
+        summary.innerHTML =
+          '<span class="chip">Showing ' + esc(runs.length) + " of last " + esc(data.keep || 7) + " runs</span>" +
+          '<span class="chip">Latest: Run #' + esc(data.current_run_number) + "</span>";
+
+        var rows = runs.map(function (entry) {
+          var stats = entry.statistic || {};
+          var total = totalOf(entry);
+          var passed = stats.passed || 0;
+          var failed = stats.failed || 0;
+          var broken = stats.broken || 0;
+          var skipped = stats.skipped || 0;
+          var pass = isPass(entry);
+          var runNumber = String(entry.run_number);
+          var isLatest = String(entry.run_number) === String(data.current_run_number);
+          var isViewing = viewing && viewing === runNumber;
+
+          var badge = pass
+            ? '<span class="badge badge-pass">PASS</span>'
+            : '<span class="badge badge-fail">FAIL</span>';
+          if (isLatest) badge += '<span class="badge badge-latest">LATEST</span>';
+          if (isViewing) badge += '<span class="badge badge-viewing">VIEWING</span>';
+
+          var idHtml = "—";
+          if (entry.run_id) {
+            if (entry.run_url) {
+              idHtml =
+                '<a class="id-link" href="' + esc(entry.run_url) + '" target="_blank" rel="noopener" title="Open GitHub Actions run">' +
+                esc(entry.run_id) + "</a>";
+            } else {
+              idHtml = '<span class="id-link">' + esc(entry.run_id) + "</span>";
+            }
+          }
+
+          var extra = [];
+          if (failed) extra.push(failed + " failed");
+          if (broken) extra.push(broken + " broken");
+          if (skipped) extra.push(skipped + " skipped");
+          var testsHtml =
+            '<span class="tests">' + esc(passed) + " / " + esc(total) + " passed" +
+            (extra.length ? "<small>" + esc(extra.join(" · ")) + "</small>" : "") +
+            "</span>";
+
+          var trigger = entry.event || "—";
+          var commit = entry.sha ? " (" + entry.sha + ")" : "";
+          var reportHref = base + (entry.archive_path || ("archive/" + runNumber + "/index.html"));
+
+          return (
+            "<tr>" +
+              '<td><div class="run-cell"><span class="run-number">Run #' + esc(runNumber) + "</span>" +
+                '<span class="run-meta">' + esc(formatDate(entry.run_started_at || entry.archived_at)) + "</span></div></td>" +
+              "<td>" + idHtml + "</td>" +
+              "<td>" + badge + "</td>" +
+              "<td>" + testsHtml + "</td>" +
+              '<td><span class="muted">' + esc(trigger + commit) + "</span></td>" +
+              '<td><a class="open-link" href="' + esc(reportHref) + '" target="_top">Open report</a></td>' +
+            "</tr>"
+          );
+        }).join("");
+
+        content.innerHTML =
+          '<div class="table-wrap"><table><thead><tr>' +
+          "<th>Run</th><th>Actions run ID</th><th>Result</th><th>Tests</th><th>Trigger</th><th>Report</th>" +
+          "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+      }
+
+      var manifestUrl = base + "archive/runs.json";
+      fetch(manifestUrl, { cache: "no-store" })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(render)
+        .catch(function (err) {
+          document.getElementById("content").innerHTML =
+            '<div class="empty"><strong>No archived reports found yet</strong>' +
+            "The archive manifest <code>" + esc(manifestUrl) + "</code> could not be loaded" +
+            " (" + esc(err && err.message ? err.message : "unavailable") + "). " +
+            "Archived reports appear after the next main-branch pipeline run.</div>";
+        });
+    })();
+  </script>
+</body>
+</html>

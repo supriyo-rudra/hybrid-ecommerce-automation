@@ -15,6 +15,7 @@ venv/
 reports/
 allure-results/
 allure-history/
+allure-runs/
 allure-report/
 test-results/
 *.log

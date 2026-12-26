@@ -271,6 +271,14 @@ jobs:
           restore-keys: |
             allure-history-
 
+      - name: Restore archived Allure reports (last 7 runs)
+        uses: actions/cache/restore@v4
+        with:
+          path: allure-runs
+          key: allure-runs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            allure-runs-
+
       - name: Setup Python for report helper scripts
         uses: actions/setup-python@v5
         with:
@@ -368,6 +376,16 @@ jobs:
           PY
           fi
 
+      - name: Archive previous Allure reports (last 7 runs with IDs)
+        if: steps.generate.outputs.generated == 'true'
+        env:
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+        run: |
+          python3 scripts/allure_archive.py \
+            --report-dir public/allure \
+            --store-dir allure-runs \
+            --keep 7
+
       - name: Build GitHub Pages index page
         run: |
           cat > public/index.html <<'EOF'
@@ -393,6 +411,7 @@ jobs:
             <ul>
           EOF
           [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (Merged API + UI + BDD + Sidebar Docs)</a></li>' >> public/index.html || true
+          [ -f public/allure/archive/runs.json ] && echo '<li><a href="./allure/#previous-runs">Previous Runs (Last 7 Archived Reports + Run IDs)</a></li>' >> public/index.html || true
           [ -f public/allure/docs/index.html ] && echo '<li><a href="./allure/#documentation">Project Documentation (Inside Allure Sidebar)</a></li>' >> public/index.html || true
           [ -f public/docs/index.html ] && echo '<li><a href="./docs/">Project Documentation (Standalone Page)</a></li>' >> public/index.html || true
           add_report() {
@@ -427,6 +446,14 @@ jobs:
         with:
           path: allure-history
           key: allure-history-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save archived Allure reports cache (last 7 runs)
+        if: steps.generate.outputs.generated == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: allure-runs
+          key: allure-runs-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

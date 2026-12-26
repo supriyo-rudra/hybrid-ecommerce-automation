@@ -403,7 +403,15 @@
 
       var html = document.documentElement;
       var params = new URLSearchParams(window.location.search);
-      var base = params.get("base") || "./";
+      function defaultBase() {
+        var path = window.location.pathname || "";
+        var marker = "/allure/";
+        var idx = path.indexOf(marker);
+        if (idx !== -1) return path.slice(0, idx + marker.length);
+        if (path.indexOf("/docs/") !== -1) return "../allure/";
+        return "./";
+      }
+      var base = params.get("base") || defaultBase();
       if (base.charAt(base.length - 1) !== "/") base += "/";
       var viewing = params.get("viewing") || "";
 
@@ -557,24 +565,16 @@
         var stats = statsOf(run);
         var pass = isPass(run, stats);
         var passPct = passPctOf(run);
-        var prevPct = run.previous_pass_percentage;
-        var previous = run.previous_run || (summary && summary.previous_run) || null;
-        if ((prevPct === null || prevPct === undefined) && previous) {
-          prevPct = passPctOf(previous);
-        }
-        var delta = run.pass_percentage_delta;
-        if ((delta === null || delta === undefined) && passPct != null && prevPct != null) {
-          delta = Math.round((passPct - prevPct) * 10) / 10;
-        }
 
         var trend = viewingArchived || !(summary && Array.isArray(summary.trend) && summary.trend.length)
           ? runsManifest.slice()
           : summary.trend.slice();
+        if (!trend.length) trend = [run];
         // Attach previous percentages for trend rows when missing.
         trend.forEach(function (entry, idx) {
           if (entry.previous_pass_percentage === undefined || entry.previous_pass_percentage === null) {
-            var older = trend[idx + 1];
-            entry.previous_pass_percentage = older ? passPctOf(older) : null;
+            var olderEntry = trend[idx + 1];
+            entry.previous_pass_percentage = olderEntry ? passPctOf(olderEntry) : null;
           }
           if (entry.pass_percentage_delta === undefined || entry.pass_percentage_delta === null) {
             var cur = passPctOf(entry);
@@ -582,18 +582,37 @@
             entry.pass_percentage_delta = cur != null && prev != null ? Math.round((cur - prev) * 10) / 10 : null;
           }
         });
-        if (!trend.length) trend = [run];
+
+        var trendIndex = -1;
+        for (var ti = 0; ti < trend.length; ti++) {
+          if (String(trend[ti].run_number) === String(run.run_number)) { trendIndex = ti; break; }
+        }
+        var olderRun = trendIndex >= 0 ? trend[trendIndex + 1] : null;
+        var previous = run.previous_run || null;
+        if (!previous && !viewingArchived && summary && summary.previous_run) {
+          previous = summary.previous_run;
+        }
+        if (!previous && olderRun) previous = olderRun;
+        var prevPct = run.previous_pass_percentage;
+        if ((prevPct === null || prevPct === undefined) && olderRun) prevPct = passPctOf(olderRun);
+        if ((prevPct === null || prevPct === undefined) && previous) prevPct = passPctOf(previous);
+        var delta = run.pass_percentage_delta;
+        if ((delta === null || delta === undefined) && passPct != null && prevPct != null) {
+          delta = Math.round((passPct - prevPct) * 10) / 10;
+        }
 
         var archiveByRun = {};
         runsManifest.forEach(function (r) { archiveByRun[String(r.run_number)] = r; });
 
         var software = run.software_versions && Object.keys(run.software_versions).length
           ? run.software_versions
-          : ((summary && summary.software_versions) || {});
+          : ((!viewingArchived && summary && summary.software_versions) || {});
         var environment = run.environment && Object.keys(run.environment).length
           ? run.environment
-          : ((current && current.environment) || {});
-        var links = run.links && Object.keys(run.links).length ? run.links : ((summary && summary.links) || {});
+          : ((!viewingArchived && current && current.environment) || {});
+        var links = run.links && Object.keys(run.links).length
+          ? run.links
+          : ((!viewingArchived && summary && summary.links) || {});
         var retentionDays = (summary && summary.retention_days) || (manifest && manifest.retention_days) || 7;
         var cutoff = (summary && summary.cutoff_at) || (manifest && manifest.cutoff_at) || (run.retention && run.retention.cutoff_at) || "";
 

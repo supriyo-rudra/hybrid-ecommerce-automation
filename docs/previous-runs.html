@@ -261,7 +261,15 @@
 
       var html = document.documentElement;
       var params = new URLSearchParams(window.location.search);
-      var base = params.get("base") || "./";
+      function defaultBase() {
+        var path = window.location.pathname || "";
+        var marker = "/allure/";
+        var idx = path.indexOf(marker);
+        if (idx !== -1) return path.slice(0, idx + marker.length);
+        if (path.indexOf("/docs/") !== -1) return "../allure/";
+        return "./";
+      }
+      var base = params.get("base") || defaultBase();
       if (base.charAt(base.length - 1) !== "/") base += "/";
       var viewing = params.get("viewing") || "";
 

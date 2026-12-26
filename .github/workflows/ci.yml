@@ -92,6 +92,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Collect Node.js version (Newman job)
+        run: python3 scripts/collect_versions.py --node --output reports/versions-newman.json
+
       - name: Check target reachability
         id: preflight
         run: |
@@ -117,11 +120,20 @@ jobs:
 
       - name: Collect software versions (Newman)
         if: steps.preflight.outputs.blocked != 'true'
-        run: python3 scripts/collect_versions.py --node --newman --output reports/newman/versions-newman.json
+        run: python3 scripts/collect_versions.py --node --newman --output reports/versions-newman.json
 
       - name: Run Postman collection via Newman
         if: steps.preflight.outputs.blocked != 'true'
         run: bash postman/run_newman.sh
+
+      - name: Upload Newman version info
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-versions
+          overwrite: true
+          path: reports/versions-newman.json
+          if-no-files-found: ignore
 
       - name: Upload Newman reports
         if: always() && steps.preflight.outputs.blocked != 'true'

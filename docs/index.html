@@ -1296,11 +1296,11 @@
         </div>
         <ol>
           <li>Checks out code and sets up Node <code>20</code> via <code>actions/setup-node@v4</code>.</li>
+          <li>Collects the Node.js version with <code>scripts/collect_versions.py --node --output reports/versions-newman.json</code> (so Node.js still appears in the report even if the external target blocks the Newman suite).</li>
           <li>Runs the <strong>Check target reachability</strong> preflight step.</li>
-          <li>Installs <code>newman</code> and <code>newman-reporter-htmlextra</code> globally.</li>
-          <li>Collects Node/Newman versions with <code>scripts/collect_versions.py --node --newman --output reports/newman/versions-newman.json</code>.</li>
+          <li>Installs <code>newman</code> and <code>newman-reporter-htmlextra</code> globally and refreshes <code>reports/versions-newman.json</code> with <code>scripts/collect_versions.py --node --newman --output reports/versions-newman.json</code>.</li>
           <li>Executes <code>bash postman/run_newman.sh</code> (full 14-request pass + 3-iteration CSV DDT pass).</li>
-          <li>Uploads <code>newman-reports</code> artifact (<code>reports/newman/</code>: <code>newman_report.html</code>, <code>newman_results.xml</code>, <code>newman_search_ddt.xml</code>, <code>versions-newman.json</code>).</li>
+          <li>Always uploads <code>newman-versions</code> artifact (<code>reports/versions-newman.json</code>) and, when not blocked, the <code>newman-reports</code> artifact (<code>reports/newman/</code>: <code>newman_report.html</code>, <code>newman_results.xml</code>, <code>newman_search_ddt.xml</code>).</li>
         </ol>
       </div>
 

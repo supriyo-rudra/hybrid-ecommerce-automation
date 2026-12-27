@@ -1,4 +1,4 @@
-"""Optimized Allure reporting helpers for structured logs, screenshots, and failure diagnostics."""
+"""Helpers for Allure logs, redacted API payloads, screenshots, and failure info."""
 
 from __future__ import annotations
 
@@ -18,11 +18,11 @@ import allure
 import pytest
 from selenium.webdriver.remote.webdriver import WebDriver
 
-_LAST_PNG_HASH: WeakKeyDictionary[WebDriver, str] = WeakKeyDictionary()
-
 from config.settings import PROJECT_ROOT, settings
 
 logger = logging.getLogger(__name__)
+# Remember each driver's last attached PNG hash so the same screen isn't attached twice.
+_LAST_PNG_HASH: WeakKeyDictionary[WebDriver, str] = WeakKeyDictionary()
 
 _SENSITIVE_KEYS = frozenset(
     {
@@ -353,6 +353,20 @@ def attach_execution_summary(
         pass
 
 
+def _capture_unique_png(
+    driver: WebDriver,
+    *,
+    skip_if_duplicate: bool = True,
+) -> bytes | None:
+    """Take a PNG screenshot and skip it if it matches the last one for this browser."""
+    png_bytes = driver.get_screenshot_as_png()
+    digest = hashlib.sha256(png_bytes).hexdigest()
+    if skip_if_duplicate and _LAST_PNG_HASH.get(driver) == digest:
+        return None
+    _LAST_PNG_HASH[driver] = digest
+    return png_bytes
+
+
 def capture_screenshot(
     driver: WebDriver,
     item: pytest.Item,
@@ -361,7 +375,7 @@ def capture_screenshot(
     status: str,
     embed_in_html: bool = False,
 ) -> Path | None:
-    """Capture a PNG screenshot for PASS or FAIL, save to disk, and attach to Allure."""
+    """Save a PASS or FAIL screenshot, attach it to Allure, and optionally embed in pytest-html."""
     label = "FAIL" if status.lower() == "fail" else "PASS"
     settings.screenshot_dir.mkdir(parents=True, exist_ok=True)
     file_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", item.nodeid)
@@ -369,14 +383,11 @@ def capture_screenshot(
     screenshot_path = settings.screenshot_dir / f"{label}_{file_slug}_{timestamp}.png"
 
     try:
-        png_bytes = driver.get_screenshot_as_png()
-        digest = hashlib.sha256(png_bytes).hexdigest()
-
-        if label == "PASS" and _LAST_PNG_HASH.get(driver) == digest:
+        png_bytes = _capture_unique_png(driver, skip_if_duplicate=(label == "PASS"))
+        if png_bytes is None:
             logger.debug("Skipping duplicate PASS screenshot (already attached as latest step)")
             return None
 
-        _LAST_PNG_HASH[driver] = digest
         screenshot_path.write_bytes(png_bytes)
         logger.info("Saved %s screenshot: %s (%d KB)", label, screenshot_path, len(png_bytes) // 1024)
 
@@ -405,18 +416,16 @@ def attach_step_screenshot(
     *,
     scroll_top: bool = False,
 ) -> None:
-    """Attach a settled viewport PNG screenshot to the active Allure step."""
+    """Attach a step screenshot to Allure if it changed since the previous capture."""
     if not settings.screenshot_on_pass:
         return
     try:
         if scroll_top:
             driver.execute_script("window.scrollTo(0, 0);")
-        png_bytes = driver.get_screenshot_as_png()
-        digest = hashlib.sha256(png_bytes).hexdigest()
-        if _LAST_PNG_HASH.get(driver) == digest:
+        png_bytes = _capture_unique_png(driver, skip_if_duplicate=True)
+        if png_bytes is None:
             logger.debug("Skipping duplicate step screenshot '%s'", name)
             return
-        _LAST_PNG_HASH[driver] = digest
         allure.attach(
             png_bytes,
             name=name,

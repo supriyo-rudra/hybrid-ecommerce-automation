@@ -44,13 +44,7 @@ REQUIRED_MARKERS = {
 }
 CSV_PATH = PROJECT_ROOT / "data" / "csv" / "search_products.csv"
 WORKFLOW_DIR = PROJECT_ROOT / ".github" / "workflows"
-REQUIRED_WORKFLOWS = (
-    "pr-validation.yml",
-    "daily-quality.yml",
-    "nightly-regression.yml",
-    "weekly-extended.yml",
-    "_reporting.yml",
-)
+REQUIRED_WORKFLOWS = ("ci.yml",)
 SLEEP_PATTERN = re.compile(r"\btime\.sleep\s*\(")
 
 
@@ -128,23 +122,22 @@ class TestFrameworkStability:
         assert public_methods, f"{page_class.__name__} has no public methods"
 
     def test_ci_workflows_exist_with_expected_triggers(self) -> None:
-        texts: dict[str, str] = {}
-        for name in REQUIRED_WORKFLOWS:
-            path = WORKFLOW_DIR / name
-            assert path.is_file(), f"Missing workflow: .github/workflows/{name}"
-            texts[name] = path.read_text(encoding="utf-8")
+        workflow_path = WORKFLOW_DIR / "ci.yml"
+        assert workflow_path.is_file(), "Missing workflow: .github/workflows/ci.yml"
+        text = workflow_path.read_text(encoding="utf-8")
 
-        assert "pull_request:" in texts["pr-validation.yml"]
-        assert "push:" in texts["pr-validation.yml"]
-        for scheduled in ("daily-quality.yml", "nightly-regression.yml"):
-            assert '"30 2 * * *"' in texts[scheduled], f"{scheduled} must schedule 02:30 UTC"
-            assert '"45 2 * * *"' in texts[scheduled], f"{scheduled} must include fallback slot"
-            assert "workflow_dispatch:" in texts[scheduled]
-        weekly = texts["weekly-extended.yml"]
-        assert '"30 21 * * 6"' in weekly, "Weekly pipeline must schedule Saturday 21:30 UTC"
-        assert '"45 21 * * 6"' in weekly, "Weekly pipeline must include fallback slot"
-        assert "workflow_dispatch:" in weekly
-        assert "workflow_call:" in texts["_reporting.yml"]
+        for expected in (
+            "push:",
+            "pull_request:",
+            "schedule:",
+            '"30 2 * * *"',
+            "workflow_dispatch:",
+            "./.github/actions/target-preflight",
+            "build-report:",
+            "deploy-pages:",
+            "notify-email:",
+        ):
+            assert expected in text, f"Missing '{expected}' in .github/workflows/ci.yml"
 
         action = PROJECT_ROOT / ".github" / "actions" / "target-preflight" / "action.yml"
         assert action.is_file(), "Missing target-preflight composite action"

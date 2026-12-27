@@ -166,7 +166,9 @@ def driver(request: pytest.FixtureRequest) -> Generator[WebDriver, None, None]:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Keep Allure and CLI logs focused by quieting noisy third-party loggers."""
+    """Apply configured log level and quiet noisy third-party libraries."""
+    level = getattr(logging, settings.log_level, logging.INFO)
+    logging.getLogger().setLevel(level)
     for noisy in ("urllib3", "selenium", "WDM", "faker", "charset_normalizer"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 

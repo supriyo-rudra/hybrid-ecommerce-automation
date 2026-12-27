@@ -12,13 +12,7 @@ class HomePage(BasePage):
     LOGOUT_LINK = (By.CSS_SELECTOR, "a[href='/logout']")
     PRODUCTS_LINK = (By.CSS_SELECTOR, "a[href='/products']")
     CART_LINK = (By.CSS_SELECTOR, "a[href='/view_cart']")
-    DELETE_ACCOUNT_LINK = (By.CSS_SELECTOR, "a[href='/delete_account']")
     LOGGED_IN_BANNER = (By.XPATH, "//a[contains(., 'Logged in as')]")
-
-    def open_home(self) -> HomePage:
-        self.open("/")
-        self.capture_step_screenshot("Home Page Opened", scroll_top=True)
-        return self
 
     def go_to_login(self) -> None:
         self.click_and_wait_for_url(self.LOGIN_LINK, "/login")

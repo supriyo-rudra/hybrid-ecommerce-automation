@@ -1,0 +1,400 @@
+name: Hybrid E-Commerce QA Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Daily regression at 02:30 UTC (08:00 AM IST)
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which Pytest slice to run
+        type: choice
+        default: full
+        options:
+          - full
+          - smoke
+          - extended
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "qa-pages-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  api-pytest:
+    name: API Tests (Pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: API Tests (Pytest)
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run API & stability tests
+        if: steps.preflight.outputs.blocked != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SUITE: ${{ inputs.suite || 'full' }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            MARKER="api and not extended"
+          elif [ "$INPUT_SUITE" = "smoke" ]; then
+            MARKER="(api and smoke) or stability"
+          elif [ "$INPUT_SUITE" = "extended" ]; then
+            MARKER="api or stability"
+          else
+            MARKER="(api and not extended) or stability"
+          fi
+          pytest -n auto -m "$MARKER" --reruns 1 \
+            --alluredir=reports/allure-results-api \
+            --html=reports/pytest_api_report.html \
+            --self-contained-html
+
+      - name: Upload API reports
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-pytest-reports
+          overwrite: true
+          path: |
+            reports/allure-results-api
+            reports/pytest_api_report.html
+
+  newman-api:
+    name: API Tests (Postman / Newman)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: API Tests (Newman)
+
+      - uses: actions/setup-node@v4
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          node-version: "20"
+
+      - name: Install Newman & htmlextra reporter
+        if: steps.preflight.outputs.blocked != 'true'
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Run Postman collection via Newman
+        if: steps.preflight.outputs.blocked != 'true'
+        run: bash postman/run_newman.sh
+
+      - name: Upload Newman reports
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-reports
+          overwrite: true
+          path: reports/newman
+
+  ui-pytest:
+    name: UI & Hybrid E2E (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: UI & Hybrid E2E (${{ matrix.browser }})
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: matrix.browser == 'chrome' && steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Setup Firefox
+        if: matrix.browser == 'firefox' && steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-firefox@v1
+
+      - name: Run UI / E2E suite
+        if: steps.preflight.outputs.blocked != 'true'
+        env:
+          INPUT_SUITE: ${{ inputs.suite || 'full' }}
+        run: |
+          if [ "$INPUT_SUITE" = "smoke" ]; then
+            MARKER="ui and smoke"
+          else
+            MARKER="ui"
+          fi
+          pytest -n 2 -m "$MARKER" \
+            --browser=${{ matrix.browser }} \
+            --headless=true \
+            --reruns 1 \
+            --alluredir=reports/allure-results-${{ matrix.browser }} \
+            --html=reports/pytest_ui_${{ matrix.browser }}.html \
+            --self-contained-html
+
+      - name: Upload UI reports & screenshots
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-${{ matrix.browser }}-reports
+          overwrite: true
+          path: |
+            reports/allure-results-${{ matrix.browser }}
+            reports/pytest_ui_${{ matrix.browser }}.html
+            reports/screenshots
+
+  bdd-pytest:
+    name: BDD Scenarios (pytest-bdd · chrome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: BDD Scenarios (pytest-bdd)
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Run BDD scenarios
+        if: steps.preflight.outputs.blocked != 'true'
+        env:
+          INPUT_SUITE: ${{ inputs.suite || 'full' }}
+        run: |
+          if [ "$INPUT_SUITE" = "smoke" ]; then
+            MARKER="bdd and smoke"
+          else
+            MARKER="bdd"
+          fi
+          pytest -n 2 -m "$MARKER" \
+            --browser=chrome \
+            --headless=true \
+            --reruns 1 \
+            --alluredir=reports/allure-results-bdd \
+            --html=reports/pytest_bdd_chrome.html \
+            --self-contained-html
+
+      - name: Upload BDD reports & screenshots
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bdd-pytest-reports
+          overwrite: true
+          path: |
+            reports/allure-results-bdd
+            reports/pytest_bdd_chrome.html
+            reports/screenshots
+
+  build-report:
+    name: Build Allure & HTML Reports
+    needs: [api-pytest, newman-api, ui-pytest, bdd-pytest]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Merge Allure results & collect HTML reports
+        run: |
+          mkdir -p allure-results public
+          if [ -d artifacts ]; then
+            find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2>/dev/null || true' _ {} \;
+            cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
+            cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
+            cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
+            cp artifacts/bdd-pytest-reports/*.html public/ 2>/dev/null || true
+          fi
+          echo "Merged Allure result files: $(ls -1 allure-results | wc -l)"
+
+      - name: Fetch previous Allure history (last 7 runs)
+        env:
+          PAGES_URL: ${{ vars.PAGES_BASE_URL || 'https://supriyo-rudra.github.io/hybrid-ecommerce-automation' }}
+        run: python3 scripts/allure_history.py fetch --pages-url "$PAGES_URL" --results-dir allure-results --keep 7
+
+      - name: Setup Java 17 for Allure CLI
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Generate Allure HTML report
+        env:
+          ALLURE_VERSION: "2.46.2"
+        run: |
+          if [ -n "$(ls -A allure-results 2>/dev/null)" ]; then
+            curl -fsSL "https://github.com/allure-framework/allure2/releases/download/${ALLURE_VERSION}/allure-${ALLURE_VERSION}.tgz" \
+              | tar -xz -C /tmp
+            "/tmp/allure-${ALLURE_VERSION}/bin/allure" generate allure-results -o public/allure --clean
+            python3 scripts/allure_history.py trim --report-dir public/allure --keep 7
+          else
+            echo "::warning title=No Allure results::No Allure results were uploaded."
+          fi
+
+      - name: Embed Documentation tab inside Allure sidebar
+        run: |
+          if [ -d docs ]; then
+            mkdir -p public/docs
+            cp -r docs/* public/docs/
+          fi
+          if [ -f public/allure/index.html ] && [ -d docs ]; then
+            mkdir -p public/allure/docs
+            cp -r docs/* public/allure/docs/
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("public/allure/index.html")
+          html = p.read_text(encoding="utf-8")
+          tag = '<script defer src="./docs/documentation-injector.js"></script>'
+          if tag not in html:
+              html = html.replace("</body>", f"    {tag}\n</body>", 1) if "</body>" in html else html + "\n" + tag + "\n"
+              p.write_text(html, encoding="utf-8")
+          PY
+          fi
+
+      - name: Build reports hub index.html
+        run: |
+          cat > public/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>Hybrid E-Commerce QA Reports</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 48px auto; padding: 0 20px; color: #0f172a; background: #f8fafc; }
+              h1 { margin-bottom: 6px; }
+              p { color: #475569; }
+              ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+              a { display: block; padding: 14px 16px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; text-decoration: none; color: #0f766e; font-weight: 600; }
+              a:hover { border-color: #0f766e; background: #f0fdfa; }
+              .skipped { display: block; padding: 12px 16px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; color: #92400e; font-weight: 500; }
+            </style>
+          </head>
+          <body>
+            <h1>Hybrid E-Commerce Automation Reports</h1>
+            <p>Latest test reports from GitHub Actions for <strong>supriyo-rudra/hybrid-ecommerce-automation</strong>.</p>
+            <ul>
+          EOF
+          [ -d public/allure ] && echo '<li><a href="./allure/">Allure Report (API + UI + BDD + 7-Run Trends + Docs)</a></li>' >> public/index.html || true
+          [ -f public/allure/docs/index.html ] && echo '<li><a href="./allure/#documentation">Project Documentation (Inside Allure Sidebar)</a></li>' >> public/index.html || true
+          [ -f public/docs/index.html ] && echo '<li><a href="./docs/">Project Documentation (Standalone Page)</a></li>' >> public/index.html || true
+          add_report() {
+            if [ -f "public/$1" ]; then
+              echo "<li><a href=\"./$1\">$2</a></li>" >> public/index.html
+            else
+              echo "<li><span class=\"skipped\">$2 — skipped on this runner IP (external block)</span></li>" >> public/index.html
+            fi
+          }
+          add_report "pytest_api_report.html" "Pytest API HTML Report"
+          add_report "pytest_ui_chrome.html" "Pytest UI &amp; E2E Report (Chrome)"
+          add_report "pytest_ui_firefox.html" "Pytest UI &amp; E2E Report (Firefox)"
+          add_report "pytest_bdd_chrome.html" "Pytest BDD Report (Gherkin / Chrome)"
+          add_report "newman_report.html" "Postman / Newman HTML Report"
+          echo "</ul></body></html>" >> public/index.html
+
+      - name: Upload combined QA report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-qa-report
+          path: public
+          overwrite: true
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs: [build-report]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  notify-email:
+    name: Send Summary Email (Optional)
+    needs: [api-pytest, newman-api, ui-pytest, bdd-pytest, build-report, deploy-pages]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download built report summary
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: combined-qa-report
+          path: public
+
+      - name: Send email notification
+        env:
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MAIL_SUBJECT_PREFIX: ${{ vars.MAIL_SUBJECT_PREFIX }}
+          PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL || 'https://supriyo-rudra.github.io/hybrid-ecommerce-automation' }}
+          NEEDS_JSON: ${{ toJson(needs) }}
+        run: python3 scripts/send_email.py

@@ -1,4 +1,4 @@
-"""Environment-backed runtime configuration for the test framework."""
+"""Loads test settings from .env and environment variables into one read-only object."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ class Settings:
     api_timeout: int = int(os.getenv("API_TIMEOUT", "15"))
     api_retries: int = int(os.getenv("API_RETRIES", "2"))
     sla_max_ms: int = int(os.getenv("SLA_MAX_MS", "5000"))
+    log_level: str = os.getenv("LOG_LEVEL", "INFO").strip().upper()
     chrome_binary: str | None = os.getenv("CHROME_BINARY") or None
     chromedriver_path: str | None = os.getenv("CHROMEDRIVER_PATH") or None
     firefox_binary: str | None = os.getenv("FIREFOX_BINARY") or None

@@ -32,10 +32,10 @@ class ProductsPage(BasePage):
         self.click(self.SEARCH_BUTTON)
         self.dismiss_ad_overlays()
         heading = self.find_visible(self.SEARCHED_HEADING)
-        try:
-            count = len(self.find_all_visible(self.PRODUCT_NAMES))
-        except Exception:
-            count = 0
+        # Heading is already loaded, so count visible cards directly (avoids a 15s wait on 0 matches)
+        count = sum(
+            1 for el in self.driver.find_elements(*self.PRODUCT_NAMES) if el.is_displayed()
+        )
         self.scroll_into_view(heading)
         self.capture_step_screenshot(f"Search Results - '{query}' ({count} found)")
 

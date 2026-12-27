@@ -22,11 +22,6 @@ class CheckoutPage(BasePage):
 
     # Order confirmation selectors
     ORDER_PLACED_TITLE = (By.CSS_SELECTOR, "[data-qa='order-placed']")
-    ORDER_CONFIRMED_TEXT = (
-        By.XPATH,
-        "//p[contains(text(), 'Your order has been confirmed')]",
-    )
-    CONTINUE_BUTTON = (By.CSS_SELECTOR, "a[data-qa='continue-button']")
 
     def get_delivery_address_text(self) -> str:
         element = self.find_visible(self.DELIVERY_ADDRESS)
@@ -55,6 +50,3 @@ class CheckoutPage(BasePage):
 
     def get_order_placed_heading(self) -> str:
         return self.get_text(self.ORDER_PLACED_TITLE)
-
-    def continue_after_order(self) -> None:
-        self.click(self.CONTINUE_BUTTON)

@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 
 from src.pages.base_page import BasePage
+
+logger = logging.getLogger(__name__)
 
 
 class LoginPage(BasePage):
@@ -18,6 +23,18 @@ class LoginPage(BasePage):
 
     def open_login(self) -> LoginPage:
         self.open("/login")
+        try:
+            self.find_visible(self.EMAIL_INPUT)
+        except TimeoutException:
+            # Ad vignettes/redirects can briefly replace the login form. Clear
+            # them and reload once before failing.
+            logger.warning(
+                "Login form not visible after opening /login (url=%s); clearing ads and retrying",
+                self.driver.current_url,
+            )
+            self.dismiss_ad_overlays()
+            self.open("/login")
+            self.find_visible(self.EMAIL_INPUT)
         self.capture_step_screenshot("Login Page Opened", scroll_top=True)
         return self
 

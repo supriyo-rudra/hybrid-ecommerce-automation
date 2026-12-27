@@ -22,6 +22,7 @@ class TestUserLifecycleAPI:
     @allure.story("CRUD Lifecycle")
     @pytest.mark.smoke
     @pytest.mark.regression
+    @pytest.mark.crud
     def test_create_get_verify_update_delete_user(
         self, api_client: APIClient, user_api: UserAPI
     ) -> None:
@@ -105,6 +106,7 @@ class TestUserLifecycleAPI:
 
     @allure.story("Authentication Negative")
     @pytest.mark.regression
+    @pytest.mark.negative
     def test_verify_login_invalid_credentials_returns_404(
         self, api_client: APIClient, user_api: UserAPI
     ) -> None:
@@ -121,6 +123,7 @@ class TestUserLifecycleAPI:
 
     @allure.story("Authentication Negative")
     @pytest.mark.regression
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         ("email", "password"),
         [
@@ -149,6 +152,8 @@ class TestUserLifecycleAPI:
 
     @allure.story("Unsupported HTTP Methods")
     @pytest.mark.regression
+    @pytest.mark.negative
+    @pytest.mark.method
     def test_delete_verify_login_returns_405(
         self, api_client: APIClient, user_api: UserAPI
     ) -> None:

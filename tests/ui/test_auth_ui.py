@@ -17,6 +17,7 @@ from src.pages.login_page import LoginPage
 class TestAuthUI:
     @allure.story("Valid Login")
     @pytest.mark.smoke
+    @pytest.mark.regression
     @pytest.mark.e2e
     def test_login_with_api_provisioned_user(
         self, driver: WebDriver, test_user: dict[str, Any]
@@ -37,6 +38,7 @@ class TestAuthUI:
 
     @allure.story("Invalid Login")
     @pytest.mark.regression
+    @pytest.mark.negative
     @pytest.mark.parametrize(
         ("email", "password"),
         [

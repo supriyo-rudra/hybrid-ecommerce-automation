@@ -9,7 +9,9 @@ import allure
 import pytest
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options as ChromeOptions
+from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.firefox.options import Options as FirefoxOptions
+from selenium.webdriver.firefox.service import Service as FirefoxService
 from selenium.webdriver.remote.webdriver import WebDriver
 
 from config.settings import settings
@@ -48,13 +50,25 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def _create_driver(browser_name: str, headless: bool) -> WebDriver:
     if browser_name == "firefox":
         options = FirefoxOptions()
+        if settings.firefox_binary:
+            options.binary_location = settings.firefox_binary
         if headless:
             options.add_argument("-headless")
         options.add_argument("--width=1920")
         options.add_argument("--height=1080")
-        driver = webdriver.Firefox(options=options)
+        service = (
+            FirefoxService(executable_path=settings.geckodriver_path)
+            if settings.geckodriver_path
+            else None
+        )
+        if service is not None:
+            driver = webdriver.Firefox(options=options, service=service)
+        else:
+            driver = webdriver.Firefox(options=options)
     else:
         options = ChromeOptions()
+        if settings.chrome_binary:
+            options.binary_location = settings.chrome_binary
         if headless:
             options.add_argument("--headless=new")
         options.add_argument("--window-size=1920,1080")
@@ -62,7 +76,16 @@ def _create_driver(browser_name: str, headless: bool) -> WebDriver:
         options.add_argument("--disable-dev-shm-usage")
         options.add_argument("--disable-gpu")
         options.add_argument("--disable-notifications")
-        driver = webdriver.Chrome(options=options)
+        options.set_capability("goog:loggingPrefs", {"browser": "ALL"})
+        service = (
+            ChromeService(executable_path=settings.chromedriver_path)
+            if settings.chromedriver_path
+            else None
+        )
+        if service is not None:
+            driver = webdriver.Chrome(options=options, service=service)
+        else:
+            driver = webdriver.Chrome(options=options)
 
     driver.set_page_load_timeout(settings.page_load_timeout)
     if not headless:
@@ -133,8 +156,13 @@ def driver(request: pytest.FixtureRequest) -> Generator[WebDriver, None, None]:
     allure.dynamic.parent_suite(f"{suite_prefix} ({browser_name})")
 
     browser = _create_driver(browser_name=browser_name, headless=headless)
-    yield browser
-    browser.quit()
+    try:
+        yield browser
+    finally:
+        try:
+            browser.quit()
+        except Exception as exc:  # pragma: no cover - best-effort cleanup
+            logger.warning("Failed to quit %s driver cleanly: %s", browser_name, exc)
 
 
 def pytest_configure(config: pytest.Config) -> None:

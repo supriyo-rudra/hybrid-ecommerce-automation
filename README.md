@@ -1,6 +1,9 @@
 # Hybrid UI + API + BDD E-Commerce Automation Framework
 
-![CI Pipeline](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/ci.yml/badge.svg)
+[![PR Validation](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/pr-validation.yml)
+[![Daily Quality](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/daily-quality.yml/badge.svg)](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/daily-quality.yml)
+[![Nightly Regression](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/nightly-regression.yml/badge.svg)](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/nightly-regression.yml)
+[![Weekly Extended](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/weekly-extended.yml/badge.svg)](https://github.com/supriyo-rudra/hybrid-ecommerce-automation/actions/workflows/weekly-extended.yml)
 
 This repo is an end-to-end test automation framework built for [Automation Exercise](https://automationexercise.com/) using **Python, Pytest, Selenium WebDriver, pytest-bdd (Gherkin), Postman/Newman, Docker, and GitHub Actions**.
 
@@ -25,15 +28,21 @@ GitHub Pages publishes all reports automatically from `main` (including embedded
 
 ```mermaid
 flowchart LR
-    API["Pytest API Suite\n(requests + jsonschema · 14)"] --> APP["Automation Exercise\nWeb UI + REST API"]
+    API["Pytest API Suite\n(contract, CRUD, negative, boundary, CSV DDT, SLA · 37)"] --> APP["Automation Exercise\nWeb UI + REST API"]
     UI["Pytest UI & E2E Suite\n(Selenium POM · 7)"] --> APP
     BDD["pytest-bdd Scenarios\n(Gherkin + POM · 7)"] --> APP
-    NM["Postman + Newman CLI\n(CSV DDT + Schema · 23 reqs)"] --> APP
-    API --> REP["Allure 2.46.2 + pytest-html\n+ Base64 Failure Screenshots"]
+    NM["Postman + Newman CLI\n(CSV DDT + Schema + SLA · 23 reqs)"] --> APP
+    STAB["Framework Stability Checks\n(no network · 15)"] --> REP
+    API --> REP["Allure 2.46.2 + pytest-html\n+ JUnit XML + Base64 Screenshots"]
     UI --> REP
     BDD --> REP
     NM --> REP
     REP --> GHP["GitHub Pages + Sidebar Docs"]
+    WF["4 Pipelines: PR Validation · Daily Quality ·\nNightly Regression · Weekly Extended"] --> API
+    WF --> UI
+    WF --> BDD
+    WF --> NM
+    WF --> STAB
 ```
 
 ---
@@ -42,24 +51,33 @@ flowchart LR
 
 | Suite | Command | Result | Duration |
 | :--- | :--- | :--- | :--- |
-| API (parallel) | `pytest -n auto -m api` | 14 / 14 passed | 2.68s–3.38s |
-| Chrome UI & E2E | `pytest -n 2 -m ui --browser=chrome --headless=true` | 7 / 7 passed | 20.71s (Docker) |
+| API (parallel, full) | `pytest -n auto -m api --reruns 1` | 37 / 37 passed | 20.08s |
+| Daily quality API selection | `pytest -n auto -m "api and (negative or boundary or method or data_driven) and not extended"` | 24 / 24 passed | 9.18s |
+| Framework stability | `pytest -m stability` | 15 / 15 passed | 0.63s |
+| Chrome UI smoke | `pytest -m "ui and smoke" --browser=chrome --headless=true` | 2 / 2 passed | local Chromium run |
+| Chrome UI & E2E (full) | `pytest -n 2 -m ui --browser=chrome --headless=true` | 7 / 7 passed | 20.71s (Docker) |
 | Firefox UI & E2E | `BROWSER=firefox docker compose run --rm ui-tests` | 7 / 7 passed | 44.39s (Docker) |
 | BDD Scenarios (`pytest-bdd`) | `pytest -n 2 -m bdd --browser=chrome --headless=true` | 7 / 7 passed | 28.35s |
 | Postman + Newman CLI | `bash postman/run_newman.sh` | 23 / 23 reqs passed | ~4–5.5s |
 
-All browser tests run with zero `time.sleep()` calls using explicit `WebDriverWait` conditions and ad-overlay recovery.
+All browser tests run with zero `time.sleep()` calls using explicit `WebDriverWait` conditions and ad-overlay recovery. Full API/daily/stability and local Chrome smoke results above were re-verified locally with Python 3.12 and Chromium 156; the remaining full-suite rows are the last verified Docker/CI results.
 
 ---
 
 ## What Tests Are Covered
 
-### 1. Pytest API Suite (`tests/api/`) — 14 tests
+### 1. Pytest API Suite (`tests/api/`) — 37 tests
 - `GET /productsList` and `GET /brandsList` checked against Draft-07 JSON schemas
 - `POST /searchProduct` parametrized with `top`, `tshirt`, and `jean`
-- Negative checks: missing search parameter (`400`), invalid login (`404`), missing login fields (`400`)
-- Unsupported HTTP methods: `POST /productsList`, `PUT /brandsList`, `DELETE /verifyLogin` (`405`)
+- Negative checks: missing search parameter (`400`), invalid login (`404`), missing login fields (`400`), duplicate account email, missing email/name/password fields on account endpoints
+- Unsupported HTTP methods: `POST /productsList`, `PUT /brandsList`, `DELETE /verifyLogin`, `GET /verifyLogin` (`405`)
+- Boundary checks: empty search returns catalog; whitespace-only, 300-character and special-character queries return an empty list
+- CSV data-driven search (`tests/api/test_data_driven_api.py` + `data/csv/search_products.csv`): `daily` tier rows run in Daily Quality; `extended` rows are tagged `extended` and run only in Weekly Extended
+- SLA latency baseline (`tests/api/test_performance_sla_api.py`): 3 samples per endpoint against `SLA_MAX_MS` (default `5000` ms), with metrics attached to Allure
 - Full user account lifecycle in one test: `Create -> Get -> Verify Login -> Update -> Delete` (cleanup always runs inside `finally`)
+
+### Framework Stability Suite (`tests/test_framework_stability.py`) — 15 tests
+- No external network required. Validates registered markers, absence of `time.sleep()` in framework/test code, CSV schema/rows, parallel-safe Faker data, Draft-07 schema validity, POM class structure, and presence/triggers of the four CI workflows plus reusable reporting workflow and preflight action. Runs only in Weekly Extended (and locally on demand).
 
 ### 2. Pytest UI & Hybrid E2E Suite (`tests/ui/`) — 7 tests
 - Valid login using an API-created user + clean logout
@@ -83,11 +101,18 @@ Plain-English feature files reusing the exact same Page Objects, `test_user` fix
 > 1. Most endpoints return HTTP `200` even for `201`, `400`, `404`, and `405`, putting the real code inside the JSON `responseCode` field. Both Pytest and Postman check both values.
 > 2. Cart and checkout do not have public REST APIs on this site, so those flows are tested through Selenium UI/BDD tests instead of Postman/API tests.
 
+### Test Data Management
+- **Runtime users:** `src/utils/data_factory.py` uses `Faker` + `uuid4` so every test (and every `pytest-xdist` worker) creates a unique account, and fixtures delete accounts in `finally` blocks — no shared mutable test data and no parallel collisions.
+- **CSV data:** `data/csv/search_products.csv` holds search queries with `expected_min_results`, `expected_product_contains` and `tier` (`daily` / `extended`); `tests/api/test_data_driven_api.py` loads it with `csv.DictReader` and attaches the `extended` marker per row. `postman/data/search_terms.csv` drives the Newman CSV iterations.
+- **Static expectations & payloads:** JSON Schema constants live in `src/api/schemas.py`; env-driven settings live in `config/settings.py` / `.env.example`.
+
 ---
 
 ## Types of Testing Performed
 
-Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI · Hybrid End-to-End · REST API Integration · JSON Schema Contract Validation · CRUD Lifecycle · Negative & Boundary · HTTP Method (`405`) · Data-Driven Testing (Pytest + CSV) · **Behavior-Driven Development (BDD / Gherkin)** · Cross-Browser (Chrome & Firefox) · Parallel Execution (`pytest-xdist`) · SLA Latency Check (Newman `< 5000ms`).
+Smoke · Functional UI · Hybrid End-to-End · REST API Integration · JSON Schema Contract Validation · CRUD Lifecycle · Negative & Boundary Value Analysis · HTTP Method (`405`) · Data-Driven Testing (Pytest + CSV & Newman CSV) · **Behavior-Driven Development (BDD / Gherkin)** · Cross-Browser (Chrome & Firefox) · Parallel Execution (`pytest-xdist`) · SLA Latency Check (Newman & Pytest `< 5000ms`) · Framework Stability Checks.
+
+Scheduling: **Daily Quality** and **Nightly Regression** at **08:00 AM IST (02:30 UTC)** with a 08:15 IST (02:45 UTC) fallback slot; **Weekly Extended** every Sunday at **03:00 AM IST (Saturday 21:30 UTC)** with a 03:15 IST (Saturday 21:45 UTC) fallback. Each scheduled workflow deduplicates its own fallback via `scripts/schedule_gate.py`.
 
 ---
 
@@ -99,6 +124,9 @@ Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI �
 - **Self-contained failure screenshots:** `pytest_runtest_makereport` in `conftest.py` captures PNGs on failure, attaches them to Allure, and embeds them as inline **base64** inside `pytest-html` (no broken external links).
 - **Retry on transient 5xx:** `APIClient` in `src/api/client.py` wraps `requests.Session` with `HTTPAdapter` retries for `500/502/503/504` responses, explicit timeouts, and HTTP 403 / non-JSON diagnostics.
 - **Reusable BDD layer:** `pytest-bdd` step definitions delegate directly to existing Page Objects and share per-scenario state via a function-scoped `bdd_context` fixture in `tests/bdd/step_defs/conftest.py`.
+- **Marker-driven CI selection:** tests carry `api`, `ui`, `bdd`, `smoke`, `regression`, `e2e`, `negative`, `boundary`, `method`, `data_driven`, `crud`, `schema`, `performance`, `stability`, and `extended` markers (`pytest.ini` uses `--strict-markers`), so each pipeline runs only its intended slice instead of repeating every suite.
+- **Resilient CI building blocks:** all `main`/scheduled runs share `.github/workflows/_reporting.yml` (Allure/JUnit/HTML merge, 7-day history/archive, Pages deploy, email); `.github/actions/target-preflight` centralises HTTP 403/HTML interstitial skipping; `scripts/schedule_gate.py` deduplicates primary/fallback cron runs per workflow.
+- **Browser diagnostics:** Chrome captures console logs via `goog:loggingPrefs`; failure diagnostics in Allure include browser context, redacted API details, console log excerpts (where supported) and inline base64 screenshots. Browser/driver overrides (`CHROME_BINARY`, `CHROMEDRIVER_PATH`, `FIREFOX_BINARY`, `GECKODRIVER_PATH`) are available for local/container setups.
 
 ---
 
@@ -106,13 +134,22 @@ Smoke · Regression (nightly at **08:00 AM IST / 02:30 UTC**) · Functional UI �
 
 ```text
 hybrid-ecommerce-automation/
-├── .github/workflows/ci.yml    # 7-job CI pipeline: API, Newman, Chrome, Firefox, BDD, Allure+Pages, Email
+├── .github/
+│   ├── actions/target-preflight/action.yml  # Composite preflight: skip cleanly on HTTP 403 / HTML interstitial
+│   └── workflows/
+│       ├── pr-validation.yml        # Push/PR to main: API smoke/schema/CRUD, UI smoke, BDD smoke (+ report on main push)
+│       ├── daily-quality.yml        # 08:00 IST + fallback: negative, boundary, 405, CSV DDT, Newman SLA, Chrome+Firefox E2E
+│       ├── nightly-regression.yml   # 08:00 IST + fallback: API/UI/BDD full regression with pytest-xdist
+│       ├── weekly-extended.yml      # Sun 03:00 IST + fallback: full + extended CSV, cross-browser, SLA, CI stability
+│       └── _reporting.yml           # Reusable workflow_call: Allure merge, history/archive, Pages deploy, email
 ├── scripts/
+│   ├── schedule_gate.py        # Per-workflow same-day schedule dedupe (primary vs fallback cron)
 │   ├── allure_history.py       # Trims Allure history (trend + per-test + run-metadata) to the rolling last 7 days
 │   ├── allure_archive.py       # Archives full Allure reports for the last 7 days + enriched runs.json manifest
 │   ├── build_run_summary.py    # Builds public/allure/run-summary.json (date/time, runtime, pass %, versions, failures)
 │   ├── collect_versions.py     # Collects/merges runtime, browser & library versions from every CI job
 │   └── send_report_email.py    # Sends the enriched post-run summary email + plain-text summary attachment
+├── data/csv/search_products.csv # CSV-driven API search data (daily + extended tiers)
 ├── docs/
 │   ├── documentation-injector.js # Injects "Run Summary" + "Previous Runs" + "Documentation" tabs into Allure sidebar
 │   ├── run-summary.html        # Sidebar panel: date/time, runtime, counts, pass %, prev pass %, build details & versions
@@ -135,7 +172,8 @@ hybrid-ecommerce-automation/
 │   │   └── checkout_page.py    # Delivery address check, payment form, confirmation
 │   └── utils/data_factory.py   # make_user() and fake_card() helpers
 ├── tests/
-│   ├── api/                    # Catalog contract tests & user lifecycle tests (14)
+│   ├── api/                    # Catalog, lifecycle, negative/boundary/405, CSV DDT & SLA tests (37)
+│   ├── test_framework_stability.py # Framework integrity checks, no network required (15)
 │   ├── ui/                     # Classic POM auth, search/cart & checkout E2E tests (7)
 │   └── bdd/
 │       ├── features/           # Gherkin feature files: auth, cart, checkout
@@ -174,29 +212,48 @@ cp .env.example .env
 
 ### 2. Pytest commands
 ```bash
-# Run API tests in parallel (14 tests)
-pytest -n auto -m api
+# Full API suite in parallel (37 tests: contract, CRUD, negative, boundary, CSV DDT, SLA)
+pytest -n auto -m api --reruns 1
 
-# Run UI smoke tests on headless Chrome
-pytest -m "ui and smoke" --browser=chrome --headless=true
+# PR validation slices
+pytest -n auto -m "api and (smoke or crud or schema)" --reruns 1
+pytest -m "ui and smoke" --browser=chrome --headless=true --reruns 1
+pytest -m "bdd and smoke" --browser=chrome --headless=true --reruns 1
+
+# Daily quality slices
+pytest -n auto -m "api and (negative or boundary or method or data_driven) and not extended" --reruns 1
+pytest -m "ui and (e2e or negative)" --browser=chrome --headless=true --reruns 1
+pytest -m "ui and (e2e or negative)" --browser=firefox --headless=true --reruns 1
+
+# Nightly regression slices
+pytest -n auto -m "api and regression and not extended" --reruns 1
+pytest -n 2 -m "ui and regression" --browser=chrome --headless=true --reruns 1
+pytest -n 2 -m "bdd and regression" --browser=chrome --headless=true --reruns 1
+
+# Weekly extended slices
+pytest -n auto -m api --reruns 1
+pytest -m extended --reruns 1
+pytest -n 2 -m ui --browser=chrome --headless=true --reruns 1
+pytest -m stability
 
 # Run all UI tests on Chrome or visible Firefox
 pytest -n 2 -m ui --browser=chrome --headless=true
 pytest -m ui --browser=firefox --headless=false
-
-# Run BDD (Gherkin / pytest-bdd) scenarios (7 scenarios)
-pytest -n 2 -m bdd --browser=chrome --headless=true
 
 # Run only hybrid E2E tests (UI + BDD)
 pytest -m e2e --browser=chrome --headless=true
 
 # Run everything marked regression
 pytest -m regression --browser=chrome --headless=true
+
+# Local browser/driver overrides (example: Termux/Chromium)
+# CHROME_BINARY=/usr/bin/chromium CHROMEDRIVER_PATH=/usr/bin/chromedriver \
+#   pytest -m "ui and smoke" --browser=chrome --headless=true
 ```
 
-Markers defined in `pytest.ini`: `smoke`, `regression`, `api`, `ui`, `e2e`, `bdd`.
+Markers defined in `pytest.ini`: `smoke`, `regression`, `api`, `ui`, `e2e`, `bdd`, `negative`, `boundary`, `method`, `data_driven`, `crud`, `schema`, `performance`, `stability`, `extended`.
 
-HTML reports are saved under `reports/` (for example `reports/pytest_report.html`), and Allure raw results go into `reports/allure-results/`.
+HTML reports are saved under `reports/` (for example `reports/pytest_report.html`), Allure raw results go into `reports/allure-results/`, and CI adds JUnit XML (`--junitxml=reports/junit-*.xml`). `SLA_MAX_MS` (default `5000`) controls the latency ceiling for Pytest SLA checks.
 
 ### 3. Postman + Newman CLI
 ```bash
@@ -218,17 +275,24 @@ Reports are mounted back to `./reports/`.
 
 ## CI/CD & Reports
 
-The workflow in `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatch, and a nightly schedule (`02:30 UTC` / `08:00 AM IST`, with a fallback slot at `02:45 UTC` / `08:15 AM IST`).
+The old monolithic `ci.yml` was split into **four focused workflows** plus one reusable reporting workflow in `.github/workflows/`:
 
-Jobs executed:
-1. **`schedule-gate`** — runs on every event; for scheduled events it checks GitHub's API and lets only the earliest same-day scheduled run execute, so the 08:15 IST fallback is skipped if the primary 08:00 IST run started (and vice versa if the primary slot was dropped/delayed).
-2. **`api-pytest`** — 14 parallel REST API tests
-3. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
-4. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
-5. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
-6. **`build-report`** (`main` non-PR) — restores the Allure history + archived-report caches (last 7 days), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims history by timestamp, merges software versions from every test job, injects the **Run Summary** + **Previous Runs** + **Documentation** sidebar tabs, builds the enriched `run-summary.json`, archives the full report under `allure/archive/<run_number>/` and prunes records older than 7 days, builds `index.html`, and uploads `combined-qa-report`
-7. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
-8. **`notify-email`** (`main` non-PR, `always()`) — emails the enriched run summary (date/time, runtime, pass/fail/error/skipped, pass %, previous pass %, build details, software versions, suite breakdown, failures, slowest tests, tags, last-7-days trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
+| Workflow | Trigger / Schedule (UTC) | Test selection (markers) | Purpose |
+| :--- | :--- | :--- | :--- |
+| `pr-validation.yml` | `push` to `main`, `pull_request` targeting `main`, `workflow_dispatch` | API `api and (smoke or crud or schema)` (4); UI `ui and smoke` on Chrome (2); BDD `bdd and smoke` on Chrome (2) | Fast PR/push gate: smoke, functional UI, REST API, JSON Schema, CRUD lifecycle, BDD/Gherkin. Reports/Pages/email run only on `main` push or manual dispatch, never on PRs. |
+| `daily-quality.yml` | `schedule` `30 2 * * *` + fallback `45 2 * * *` (08:00 / 08:15 IST), `workflow_dispatch` | API `api and (negative or boundary or method or data_driven) and not extended` (24); Newman full collection + CSV DDT + SLA `<5000ms` (23 requests); UI `ui and (e2e or negative)` on **Chrome + Firefox** (4 per browser) | Daily quality: negative, boundary value, HTTP 405, CSV data-driven, cross-browser hybrid E2E, Newman SLA. |
+| `nightly-regression.yml` | `schedule` `30 2 * * *` + fallback `45 2 * * *` (08:00 / 08:15 IST), `workflow_dispatch` | API `api and regression and not extended` with `pytest-xdist` (30); UI `ui and regression` on Chrome + Firefox with `-n 2` (7 per browser); BDD `bdd and regression` on Chrome with `-n 2` (7) | Complete nightly regression across UI, API, CRUD and BDD. Newman SLA/DDT runs in Daily Quality and Weekly Extended to avoid duplicating the same collection at 08:00 IST. |
+| `weekly-extended.yml` | `schedule` `30 21 * * 6` + fallback `45 21 * * 6` (Sunday 03:00 / 03:15 IST), `workflow_dispatch` | Full API `api` including extended CSV rows and SLA baseline (37); full UI `ui` on Chrome + Firefox (7 per browser); full BDD `bdd` (7); Newman full collection + SLA (23 requests); framework stability `stability` (15) | Weekly extended coverage: full regression, extended data-driven scenarios, compatibility matrix, complete E2E, extended API validation, performance baseline, framework health checks. |
+
+Shared behaviours:
+- **Schedule gate (`scripts/schedule_gate.py`)** runs first in every scheduled workflow. For `schedule` events it lists same-day scheduled runs of *its own workflow file* (`daily-quality.yml`, `nightly-regression.yml`, `weekly-extended.yml`) via the GitHub API and only the earliest run ID executes. If the primary 08:00 IST (or Sunday 03:00 IST) slot starts, the fallback is skipped; if GitHub drops the primary slot, the fallback executes. Non-scheduled events always pass. API lookup failure fails open with a warning to avoid missing a regression.
+- **Reusable reporting (`_reporting.yml`, `workflow_call`)** is invoked by all non-PR `main` runs (and push/manual runs) after test jobs:
+  - `build-report` — restores Allure history + archived-report caches (last 7 days), downloads all job artifacts (Allure results, pytest-html, JUnit XML, Newman HTML/XML, screenshots, version files), generates merged Allure `2.46.2` on Java 17, trims history by timestamp, merges software versions, injects the **Run Summary** + **Previous Runs** + **Documentation** sidebar tabs, builds `run-summary.json`, archives the report under `allure/archive/<run_number>/` and prunes records older than 7 days, builds the Pages hub `index.html`, uploads `combined-qa-report`, and saves the refreshed caches. Caller `report` jobs share concurrency group `qa-report-pages` and inner jobs use `qa-build-report` / `qa-deploy-pages` (`cancel-in-progress: false`), serialising simultaneous daily/nightly reporting so Allure history/archive caches and Pages deployments are not raced.
+  - `deploy-pages` — deploys the combined reports to GitHub Pages (serialised via `qa-deploy-pages`).
+  - `notify-email` — emails the enriched run summary with a plain-text `qa-summary-run-<N>.txt` attachment and links to hosted reports/artifacts (skipped cleanly with a warning when SMTP secrets are absent).
+- **Artifact retention:** every test job uploads reports with `if: always()` (except when target preflight marks the suite blocked), so JUnit XML, HTML, Allure raw results, failure screenshots and version metadata are preserved on failures; jobs have explicit timeouts, minimal permissions, concurrency groups and pip/npm caching.
+- **Target preflight (`.github/actions/target-preflight`)** is a composite action shared by all test jobs. It probes `https://automationexercise.com/api/productsList`; HTTP 403 or HTTP 200 HTML interstitial sets `blocked=true`, emits a warning annotation and step-summary notice, and skips install/test steps rather than reporting a false code failure. Other errors (5xx, schema mismatch, assertion failure) still fail the pipeline.
+- **No update to shared trigger config is needed:** scheduled workflows run on the default branch (`main`). GitHub pauses schedules after 60 days of repository inactivity, and cron slots may start a few minutes late.
 
 ### Allure History & Archived Reports (Last 7 Days)
 
@@ -284,6 +348,9 @@ Each run's full report is archived at `allure/archive/<run_number>/` and describ
 | Variable | `SMTP_PORT` | — | Defaults to `465` (SSL); any other port uses STARTTLS |
 | Variable | `MAIL_SUBJECT_PREFIX` | — | Defaults to `[QA]` |
 | Variable | `PAGES_BASE_URL` | — | Defaults to the derived `https://<owner>.github.io/<repo>/` |
+| Variable | `SLA_MAX_MS` | — | Defaults to `5000`; latency ceiling for the Weekly Extended Pytest SLA baseline (Newman SLA assertion is hard-coded at `<5000ms` in the collection) |
+
+No other secrets are required: GitHub provides `github.token` for the read-only schedule-gate API lookup (no PAT needed), and all workflows use the repository `GITHUB_TOKEN` with least-privilege permissions (`contents: read`, `actions: read`, `pages: write`, `id-token: write`). Pull-request workflows never receive SMTP secrets or deploy permissions for writes beyond the read-only token. Optional browser overrides (`CHROME_BINARY`, `CHROMEDRIVER_PATH`, `FIREFOX_BINARY`, `GECKODRIVER_PATH`) and test env vars live in `.env.example`.
 
 > Gmail: enable 2-Step Verification → create an **App Password** at https://myaccount.google.com/apppasswords and use that as `SMTP_PASSWORD` (not your account password). The email attaches only a plain-text summary (`qa-summary-run-<N>.txt`) plus links to the Allure report, Run Summary, Previous Runs, Reports Hub and workflow artifacts, because Gmail rejects zip archives containing the HTML/JS Allure report with `552 5.7.0 BlockedMessage`. If secrets are missing the job logs a warning instead of failing.
 

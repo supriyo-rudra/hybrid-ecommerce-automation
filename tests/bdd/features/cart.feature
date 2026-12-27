@@ -15,7 +15,7 @@ Feature: Product Search and Shopping Cart
       | Top         |
       | Dress       |
 
-  @bdd @smoke
+  @bdd @smoke @regression
   Scenario: Shopper adds a product to the cart and removes it
     Given the shopper is on the products page
     When the shopper searches for "Blue Top" and adds the first product to the cart

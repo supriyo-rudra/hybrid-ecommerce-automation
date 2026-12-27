@@ -1,17 +1,13 @@
-name: Hybrid E-Commerce QA Pipeline
+name: Reporting, Pages Deploy & Email
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  schedule:
-    # Primary nightly full regression at 02:30 UTC (08:00 IST)
-    - cron: "30 2 * * *"
-    # Fallback 15 minutes later: GitHub's cron scheduler is best-effort and can
-    # drop a slot. schedule-gate ensures only the earliest same-day run executes.
-    - cron: "45 2 * * *"
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      caller_needs_json:
+        description: JSON of the calling workflow's test jobs (used by the email summary)
+        required: false
+        type: string
+        default: "{}"
 
 permissions:
   contents: read
@@ -19,346 +15,21 @@ permissions:
   id-token: write
   actions: read
 
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
 jobs:
-  schedule-gate:
-    name: Schedule gate (dedupe nightly fallback)
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.gate.outputs.run }}
-    steps:
-      - name: Decide whether this scheduled run should execute
-        id: gate
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ "$EVENT_NAME" != "schedule" ]; then
-            echo "Non-schedule event ($EVENT_NAME) — running."
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          python3 - <<'PY'
-          import json
-          import os
-          import urllib.request
-          from datetime import datetime, timezone
-
-          repo = os.environ["REPO"]
-          run_id = int(os.environ["RUN_ID"])
-          url = (
-              f"https://api.github.com/repos/{repo}/actions/workflows/ci.yml/runs"
-              "?event=schedule&per_page=50"
-          )
-          req = urllib.request.Request(
-              url,
-              headers={
-                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                  "Accept": "application/vnd.github+json",
-                  "X-GitHub-Api-Version": "2022-11-28",
-                  "User-Agent": "qa-schedule-gate",
-              },
-          )
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              runs = json.load(resp).get("workflow_runs", [])
-          today = datetime.now(timezone.utc).date().isoformat()
-          same_day = sorted(
-              int(r["id"])
-              for r in runs
-              if r.get("event") == "schedule"
-              and str(r.get("created_at", "")).startswith(today)
-          )
-          earliest = same_day[0] if same_day else run_id
-          should_run = run_id <= earliest
-          print(
-              f"Scheduled runs today (UTC {today}): {same_day} | "
-              f"this run: {run_id} | run={should_run}"
-          )
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-              fh.write(f"run={'true' if should_run else 'false'}\n")
-          PY
-
-  api-pytest:
-    name: API Tests (Pytest)
-    needs: [schedule-gate]
-    if: needs.schedule-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Collect software versions (API)
-        run: python3 scripts/collect_versions.py --output reports/versions-api.json
-
-      - name: Check target reachability
-        id: preflight
-        run: |
-          tmp=$(mktemp)
-          blocked=false
-          reason=""
-          for attempt in 1 2; do
-            status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-            head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
-            echo "Attempt $attempt — target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
-            if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
-              blocked=true
-              reason="HTTP $status"
-              [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
-              [ "$attempt" -eq 1 ] && sleep 5
-            else
-              blocked=false
-              break
-            fi
-          done
-          rm -f "$tmp"
-          if [ "$blocked" = "true" ]; then
-            echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External block/interstitial::automationexercise.com returned $reason to this GitHub runner IP across 2 attempts. Skipping API Pytest suite on this runner rather than reporting a false code failure."
-            echo "### API Tests (Pytest) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned $reason to this shared runner IP across 2 attempts." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "blocked=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Run Pytest API suite (parallel)
-        if: steps.preflight.outputs.blocked != 'true'
-        run: pytest -n auto -m api --reruns 1 --alluredir=reports/allure-results-api --html=reports/pytest_api_report.html --self-contained-html
-
-      - name: Upload API reports
-        if: always() && steps.preflight.outputs.blocked != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: api-pytest-reports
-          overwrite: true
-          path: |
-            reports/allure-results-api
-            reports/pytest_api_report.html
-            reports/versions-api.json
-
-  newman-api:
-    name: API Tests (Postman / Newman)
-    needs: [schedule-gate]
-    if: needs.schedule-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Collect Node.js version (Newman job)
-        run: python3 scripts/collect_versions.py --node --output reports/versions-newman.json
-
-      - name: Check target reachability
-        id: preflight
-        run: |
-          tmp=$(mktemp)
-          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
-          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
-          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
-            reason="HTTP $status"
-            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
-            echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External block/interstitial::automationexercise.com returned $reason to this GitHub runner IP. Skipping Newman suite on this runner rather than reporting a false code failure."
-            echo "### API Tests (Newman) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "blocked=false" >> "$GITHUB_OUTPUT"
-          fi
-          rm -f "$tmp"
-
-      - name: Install Newman & htmlextra reporter
-        if: steps.preflight.outputs.blocked != 'true'
-        run: npm install -g newman newman-reporter-htmlextra
-
-      - name: Collect software versions (Newman)
-        if: steps.preflight.outputs.blocked != 'true'
-        run: python3 scripts/collect_versions.py --node --newman --output reports/versions-newman.json
-
-      - name: Run Postman collection via Newman
-        if: steps.preflight.outputs.blocked != 'true'
-        run: bash postman/run_newman.sh
-
-      - name: Upload Newman version info
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: newman-versions
-          overwrite: true
-          path: reports/versions-newman.json
-          if-no-files-found: ignore
-
-      - name: Upload Newman reports
-        if: always() && steps.preflight.outputs.blocked != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: newman-reports
-          overwrite: true
-          path: reports/newman
-
-  ui-pytest:
-    name: UI & Hybrid E2E (${{ matrix.browser }})
-    needs: [schedule-gate]
-    if: needs.schedule-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chrome, firefox]
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Check target reachability
-        id: preflight
-        run: |
-          tmp=$(mktemp)
-          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
-          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
-          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
-            reason="HTTP $status"
-            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
-            echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External block/interstitial (${{ matrix.browser }})::automationexercise.com returned $reason to this GitHub runner IP. Skipping ${{ matrix.browser }} UI suite on this runner rather than reporting a false code failure."
-            echo "### UI & Hybrid E2E (${{ matrix.browser }}) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "blocked=false" >> "$GITHUB_OUTPUT"
-          fi
-          rm -f "$tmp"
-
-      - uses: actions/setup-python@v5
-        if: steps.preflight.outputs.blocked != 'true'
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        if: steps.preflight.outputs.blocked != 'true'
-        run: pip install -r requirements.txt
-
-      - name: Setup Chrome
-        if: matrix.browser == 'chrome' && steps.preflight.outputs.blocked != 'true'
-        uses: browser-actions/setup-chrome@v1
-
-      - name: Setup Firefox
-        if: matrix.browser == 'firefox' && steps.preflight.outputs.blocked != 'true'
-        uses: browser-actions/setup-firefox@v1
-
-      - name: Collect software versions (UI ${{ matrix.browser }})
-        if: steps.preflight.outputs.blocked != 'true'
-        run: python3 scripts/collect_versions.py --browser ${{ matrix.browser }} --output reports/versions-ui-${{ matrix.browser }}.json
-
-      - name: Run Pytest UI / E2E suite
-        if: steps.preflight.outputs.blocked != 'true'
-        run: |
-          pytest -n 2 -m ui \
-            --browser=${{ matrix.browser }} \
-            --headless=true \
-            --reruns 1 \
-            --alluredir=reports/allure-results-${{ matrix.browser }} \
-            --html=reports/pytest_ui_${{ matrix.browser }}.html \
-            --self-contained-html
-
-      - name: Upload UI reports & failure screenshots
-        if: always() && steps.preflight.outputs.blocked != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-${{ matrix.browser }}-reports
-          overwrite: true
-          path: |
-            reports/allure-results-${{ matrix.browser }}
-            reports/pytest_ui_${{ matrix.browser }}.html
-            reports/screenshots
-            reports/versions-ui-${{ matrix.browser }}.json
-
-  bdd-pytest:
-    name: BDD Scenarios (pytest-bdd · chrome)
-    needs: [schedule-gate]
-    if: needs.schedule-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Check target reachability
-        id: preflight
-        run: |
-          tmp=$(mktemp)
-          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 https://automationexercise.com/api/productsList || echo "000")
-          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
-          echo "Target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
-          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
-            reason="HTTP $status"
-            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
-            echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning title=External block/interstitial (bdd)::automationexercise.com returned $reason to this GitHub runner IP. Skipping BDD suite on this runner rather than reporting a false code failure."
-            echo "### BDD Scenarios (pytest-bdd) — Skipped (External $reason)" >> "$GITHUB_STEP_SUMMARY"
-            echo "Target returned $reason to this shared runner IP." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "blocked=false" >> "$GITHUB_OUTPUT"
-          fi
-          rm -f "$tmp"
-
-      - uses: actions/setup-python@v5
-        if: steps.preflight.outputs.blocked != 'true'
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        if: steps.preflight.outputs.blocked != 'true'
-        run: pip install -r requirements.txt
-
-      - name: Setup Chrome
-        if: steps.preflight.outputs.blocked != 'true'
-        uses: browser-actions/setup-chrome@v1
-
-      - name: Collect software versions (BDD)
-        if: steps.preflight.outputs.blocked != 'true'
-        run: python3 scripts/collect_versions.py --browser chrome --output reports/versions-bdd.json
-
-      - name: Run pytest-bdd scenarios
-        if: steps.preflight.outputs.blocked != 'true'
-        run: |
-          pytest -n 2 -m bdd \
-            --browser=chrome \
-            --headless=true \
-            --reruns 1 \
-            --alluredir=reports/allure-results-bdd \
-            --html=reports/pytest_bdd_chrome.html \
-            --self-contained-html
-
-      - name: Upload BDD reports & failure screenshots
-        if: always() && steps.preflight.outputs.blocked != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: bdd-pytest-reports
-          overwrite: true
-          path: |
-            reports/allure-results-bdd
-            reports/pytest_bdd_chrome.html
-            reports/screenshots
-            reports/versions-bdd.json
-
   build-report:
     name: Build QA & Allure Report
-    needs: [schedule-gate, api-pytest, ui-pytest, bdd-pytest, newman-api]
-    if: always() && needs.schedule-gate.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Serialise report builds across simultaneous workflows (e.g. daily + nightly
+    # at 02:30 UTC) so the history/archive caches are restored and saved in order.
+    concurrency:
+      group: qa-build-report
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
     steps:
       - name: Checkout repository (for docs/ and scripts/)
         uses: actions/checkout@v4
@@ -385,15 +56,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download all artifacts
+      - name: Download all test artifacts
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           path: artifacts
 
-      - name: Merge Allure results, seed history & collect HTML reports
+      - name: Merge Allure results, seed history & collect HTML/JUnit reports
         run: |
-          mkdir -p allure-results public
+          mkdir -p allure-results public public/junit
           if [ -d artifacts ]; then
             find artifacts -type d -name "allure-results-*" -exec bash -c 'cp -r "$1"/* allure-results/ 2>/dev/null || true' _ {} \;
             cp -r artifacts/newman-reports/* public/ 2>/dev/null || true
@@ -401,8 +72,11 @@ jobs:
             cp artifacts/api-pytest-reports/*.html public/ 2>/dev/null || true
             cp artifacts/ui-*-reports/*.html public/ 2>/dev/null || true
             cp artifacts/bdd-pytest-reports/*.html public/ 2>/dev/null || true
+            cp artifacts/stability-reports/*.html public/ 2>/dev/null || true
+            find artifacts -type f -name "*.xml" -exec cp {} public/junit/ \; 2>/dev/null || true
           fi
           echo "Merged Allure result files: $(find allure-results -maxdepth 1 -name '*-result.json' | wc -l) result(s)"
+          echo "Collected JUnit XML files: $(find public/junit -maxdepth 1 -name '*.xml' | wc -l)"
 
           if [ -d allure-history ] && [ -n "$(ls -A allure-history 2>/dev/null)" ]; then
             mkdir -p allure-results/history
@@ -443,7 +117,7 @@ jobs:
             echo "generated=true" >> "$GITHUB_OUTPUT"
           else
             echo "generated=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403)."
+            echo "::warning title=No Allure results::No Allure results were uploaded (all test jobs may have been blocked by external HTTP 403 or skipped)."
           fi
 
       - name: Collect & merge software versions (build + test jobs)
@@ -556,7 +230,7 @@ jobs:
             if [ -f "public/$1" ]; then
               echo "<li><a href=\"./$1\">$2</a></li>" >> public/index.html
             else
-              echo "<li><span class=\"skipped\">$2 — skipped on this runner IP (external HTTP 403 / HTML interstitial)</span></li>" >> public/index.html
+              echo "<li><span class=\"skipped\">$2 — not produced in this run (skipped, blocked, or not part of this pipeline)</span></li>" >> public/index.html
             fi
           }
           add_report "pytest_api_report.html" "Pytest API HTML Report"
@@ -564,6 +238,7 @@ jobs:
           add_report "pytest_ui_firefox.html" "Pytest UI &amp; E2E Report (Firefox)"
           add_report "pytest_bdd_chrome.html" "Pytest BDD Report (Gherkin / Chrome)"
           add_report "newman_report.html" "Postman / Newman HTML Report"
+          [ -f public/pytest_stability_report.html ] && echo '<li><a href="./pytest_stability_report.html">Framework Stability HTML Report</a></li>' >> public/index.html || true
           cat >> public/index.html <<'EOF'
             </ul>
             <script>
@@ -628,6 +303,7 @@ jobs:
           name: combined-qa-report
           path: public
           overwrite: true
+          if-no-files-found: warn
 
       - name: Save Allure history cache (last 7 days)
         if: steps.generate.outputs.generated == 'true'
@@ -655,9 +331,16 @@ jobs:
 
   deploy-pages:
     name: Deploy to GitHub Pages
-    needs: [schedule-gate, build-report]
-    if: needs.schedule-gate.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build-report]
+    if: needs.build-report.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: qa-deploy-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -668,9 +351,13 @@ jobs:
 
   notify-email:
     name: Email QA Report
-    needs: [schedule-gate, api-pytest, newman-api, ui-pytest, bdd-pytest, build-report, deploy-pages]
-    if: always() && needs.schedule-gate.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [build-report, deploy-pages]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout repository (for scripts/)
         uses: actions/checkout@v4
@@ -700,5 +387,5 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           MAIL_SUBJECT_PREFIX: ${{ vars.MAIL_SUBJECT_PREFIX }}
           PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL }}
-          NEEDS_JSON: ${{ toJSON(needs) }}
+          NEEDS_JSON: ${{ inputs.caller_needs_json }}
         run: python3 scripts/send_report_email.py --public-dir public

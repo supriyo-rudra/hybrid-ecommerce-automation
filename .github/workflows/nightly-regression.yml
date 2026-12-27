@@ -1,0 +1,242 @@
+name: Nightly Regression Pipeline
+
+on:
+  schedule:
+    # Primary nightly full regression at 02:30 UTC (08:00 AM IST)
+    - cron: "30 2 * * *"
+    # Fallback 15 minutes later: GitHub's cron scheduler is best-effort and can
+    # drop a slot. schedule-gate ensures only the earliest same-day run executes.
+    - cron: "45 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nightly-regression-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  schedule-gate:
+    name: Schedule gate (dedupe fallback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Decide whether this scheduled run should execute
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/schedule_gate.py --workflow-file nightly-regression.yml
+
+  api-pytest:
+    name: API Regression, CRUD, Negative & Boundary (pytest-xdist)
+    needs: [schedule-gate]
+    if: needs.schedule-gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: API Regression, CRUD, Negative & Boundary
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Collect software versions (API)
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --output reports/versions-api.json
+
+      - name: Run API regression suite in parallel
+        if: steps.preflight.outputs.blocked != 'true'
+        timeout-minutes: 10
+        run: |
+          pytest -n auto -m "api and regression and not extended" \
+            --reruns 1 \
+            --junitxml=reports/junit-api.xml \
+            --alluredir=reports/allure-results-api \
+            --html=reports/pytest_api_report.html \
+            --self-contained-html
+
+      - name: Upload API reports
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-pytest-reports
+          overwrite: true
+          if-no-files-found: ignore
+          path: |
+            reports/allure-results-api
+            reports/pytest_api_report.html
+            reports/junit-api.xml
+            reports/versions-api.json
+
+  ui-pytest:
+    name: UI Regression (${{ matrix.browser }})
+    needs: [schedule-gate]
+    if: needs.schedule-gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: UI Regression (${{ matrix.browser }})
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: matrix.browser == 'chrome' && steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Setup Firefox
+        if: matrix.browser == 'firefox' && steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-firefox@v1
+
+      - name: Collect software versions (UI ${{ matrix.browser }})
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --browser ${{ matrix.browser }} --output reports/versions-ui-${{ matrix.browser }}.json
+
+      - name: Run UI regression suite
+        if: steps.preflight.outputs.blocked != 'true'
+        timeout-minutes: 18
+        run: |
+          pytest -n 2 -m "ui and regression" \
+            --browser=${{ matrix.browser }} \
+            --headless=true \
+            --reruns 1 \
+            --junitxml=reports/junit-ui-${{ matrix.browser }}.xml \
+            --alluredir=reports/allure-results-${{ matrix.browser }} \
+            --html=reports/pytest_ui_${{ matrix.browser }}.html \
+            --self-contained-html
+
+      - name: Upload UI reports & failure screenshots
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-${{ matrix.browser }}-reports
+          overwrite: true
+          if-no-files-found: ignore
+          path: |
+            reports/allure-results-${{ matrix.browser }}
+            reports/pytest_ui_${{ matrix.browser }}.html
+            reports/junit-ui-${{ matrix.browser }}.xml
+            reports/screenshots
+            reports/versions-ui-${{ matrix.browser }}.json
+
+  bdd-pytest:
+    name: BDD Regression Scenarios (Chrome)
+    needs: [schedule-gate]
+    if: needs.schedule-gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check target reachability
+        id: preflight
+        uses: ./.github/actions/target-preflight
+        with:
+          suite-label: BDD Regression Scenarios (Chrome)
+
+      - uses: actions/setup-python@v5
+        if: steps.preflight.outputs.blocked != 'true'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        if: steps.preflight.outputs.blocked != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Setup Chrome
+        if: steps.preflight.outputs.blocked != 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Collect software versions (BDD)
+        if: steps.preflight.outputs.blocked != 'true'
+        run: python3 scripts/collect_versions.py --browser chrome --output reports/versions-bdd.json
+
+      - name: Run BDD regression scenarios in parallel
+        if: steps.preflight.outputs.blocked != 'true'
+        timeout-minutes: 18
+        run: |
+          pytest -n 2 -m "bdd and regression" \
+            --browser=chrome \
+            --headless=true \
+            --reruns 1 \
+            --junitxml=reports/junit-bdd.xml \
+            --alluredir=reports/allure-results-bdd \
+            --html=reports/pytest_bdd_chrome.html \
+            --self-contained-html
+
+      - name: Upload BDD reports & failure screenshots
+        if: always() && steps.preflight.outputs.blocked != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bdd-pytest-reports
+          overwrite: true
+          if-no-files-found: ignore
+          path: |
+            reports/allure-results-bdd
+            reports/pytest_bdd_chrome.html
+            reports/junit-bdd.xml
+            reports/screenshots
+            reports/versions-bdd.json
+
+  report:
+    name: Reporting, Pages & Email
+    needs: [schedule-gate, api-pytest, ui-pytest, bdd-pytest]
+    if: always() && needs.schedule-gate.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: qa-report-pages
+      cancel-in-progress: false
+    uses: ./.github/workflows/_reporting.yml
+    with:
+      caller_needs_json: ${{ toJSON(needs) }}
+    secrets: inherit

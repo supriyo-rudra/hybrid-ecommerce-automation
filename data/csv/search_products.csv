@@ -1,0 +1,10 @@
+query,expected_min_results,expected_product_contains,tier
+dress,1,Dress,daily
+saree,1,Saree,daily
+jeans,1,Jeans,daily
+winter top,1,Winter Top,daily
+polo,1,Polo,daily
+TOP,1,Top,extended
+shirt,1,Shirt,extended
+kids,1,Kids,extended
+blue,1,Blue,extended

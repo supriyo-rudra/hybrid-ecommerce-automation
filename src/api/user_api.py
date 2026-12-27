@@ -18,8 +18,9 @@ class UserAPI:
     def create_account(self, user_payload: dict[str, Any]) -> requests.Response:
         return self.client.post("/createAccount", data=user_payload)
 
-    def get_user_by_email(self, email: str) -> requests.Response:
-        return self.client.get("/getUserDetailByEmail", params={"email": email})
+    def get_user_by_email(self, email: str | None = None) -> requests.Response:
+        params = {"email": email} if email is not None else None
+        return self.client.get("/getUserDetailByEmail", params=params)
 
     def update_account(self, user_payload: dict[str, Any]) -> requests.Response:
         return self.client.put("/updateAccount", data=user_payload)
@@ -39,8 +40,17 @@ class UserAPI:
     def delete_login(self) -> requests.Response:
         return self.client.delete("/verifyLogin")
 
-    def delete_account(self, email: str, password: str) -> requests.Response:
-        return self.client.delete(
-            "/deleteAccount",
-            data={"email": email, "password": password},
-        )
+    def get_login(self) -> requests.Response:
+        return self.client.get("/verifyLogin")
+
+    def delete_account(
+        self,
+        email: str | None = None,
+        password: str | None = None,
+    ) -> requests.Response:
+        data: dict[str, str] = {}
+        if email is not None:
+            data["email"] = email
+        if password is not None:
+            data["password"] = password
+        return self.client.delete("/deleteAccount", data=data or None)

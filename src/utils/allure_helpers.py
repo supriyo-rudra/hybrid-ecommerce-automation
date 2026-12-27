@@ -130,6 +130,26 @@ def _format_failure_location(
     return test_file, test_line, root_file, root_line
 
 
+def _extract_browser_logs(driver: WebDriver | None, *, max_entries: int = 25) -> list[str]:
+    """Return recent browser console logs where the driver supports them (Chrome)."""
+    if driver is None:
+        return []
+    try:
+        entries = driver.get_log("browser")
+    except Exception:
+        # Firefox/remote drivers may not implement browser log retrieval.
+        return []
+    logs: list[str] = []
+    for entry in entries[-max_entries:]:
+        if not isinstance(entry, dict):
+            continue
+        level = str(entry.get("level") or "INFO").upper()
+        message = str(entry.get("message") or "").strip()
+        if message:
+            logs.append(f"[{level}] {message}")
+    return logs
+
+
 def _extract_browser_context(driver: WebDriver | None, item: pytest.Item) -> dict[str, Any]:
     if driver is None:
         return {}
@@ -221,6 +241,7 @@ def attach_failure_diagnostics(
     test_file, test_line, root_file, root_line = _format_failure_location(item, call)
     exc_type, reason = _clean_reason(call.excinfo, report)
     browser_ctx = _extract_browser_context(driver, item)
+    browser_logs = _extract_browser_logs(driver)
 
     test_loc = f"{test_file}:{test_line}" if test_file and test_line else str(item.nodeid)
     root_loc = f"{root_file}:{root_line}" if root_file and root_line else test_loc
@@ -248,6 +269,8 @@ def attach_failure_diagnostics(
         )
         summary_lines.append(f"Current URL      : {browser_ctx.get('current_url')}")
         summary_lines.append(f"Page Title       : {browser_ctx.get('page_title')}")
+    if browser_logs:
+        summary_lines.append(f"Browser Logs     : {len(browser_logs)} recent console message(s)")
 
     text_report = "\n".join(summary_lines)
     logger.error("FAILURE DIAGNOSTICS\n%s", text_report)
@@ -265,6 +288,7 @@ def attach_failure_diagnostics(
         "reason": reason,
         "duration_seconds": round(report.duration, 3),
         "browser": browser_ctx or None,
+        "browser_logs": browser_logs,
     }
 
     try:
@@ -278,6 +302,12 @@ def attach_failure_diagnostics(
             name="failure_diagnostics.json",
             attachment_type=allure.attachment_type.JSON,
         )
+        if browser_logs:
+            allure.attach(
+                "\n".join(browser_logs),
+                name=f"Browser Console Logs (last {len(browser_logs)})",
+                attachment_type=allure.attachment_type.TEXT,
+            )
         if report.longrepr:
             allure.attach(
                 str(report.longrepr),

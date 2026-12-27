@@ -28,6 +28,7 @@ class TestProductCartUI:
 
     @allure.story("Cart CRUD")
     @pytest.mark.smoke
+    @pytest.mark.regression
     def test_add_and_remove_product_from_cart(self, driver: WebDriver) -> None:
         products_page = ProductsPage(driver).open_products()
         cart_page = CartPage(driver)

@@ -21,6 +21,8 @@ from src.api.schemas import (
 class TestCatalogAPI:
     @allure.story("Products List")
     @pytest.mark.smoke
+    @pytest.mark.regression
+    @pytest.mark.schema
     def test_get_all_products_matches_schema(
         self, api_client: APIClient, catalog_api: CatalogAPI
     ) -> None:
@@ -37,6 +39,8 @@ class TestCatalogAPI:
 
     @allure.story("Brands List")
     @pytest.mark.smoke
+    @pytest.mark.regression
+    @pytest.mark.schema
     def test_get_all_brands_matches_schema(
         self, api_client: APIClient, catalog_api: CatalogAPI
     ) -> None:
@@ -71,6 +75,7 @@ class TestCatalogAPI:
 
     @allure.story("Negative & Validation")
     @pytest.mark.regression
+    @pytest.mark.negative
     def test_search_product_missing_parameter_returns_400(
         self, api_client: APIClient, catalog_api: CatalogAPI
     ) -> None:
@@ -87,6 +92,8 @@ class TestCatalogAPI:
 
     @allure.story("Unsupported HTTP Methods")
     @pytest.mark.regression
+    @pytest.mark.negative
+    @pytest.mark.method
     def test_post_products_list_returns_405(
         self, api_client: APIClient, catalog_api: CatalogAPI
     ) -> None:
@@ -103,6 +110,8 @@ class TestCatalogAPI:
 
     @allure.story("Unsupported HTTP Methods")
     @pytest.mark.regression
+    @pytest.mark.negative
+    @pytest.mark.method
     def test_put_brands_list_returns_405(
         self, api_client: APIClient, catalog_api: CatalogAPI
     ) -> None:

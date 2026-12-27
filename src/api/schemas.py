@@ -52,6 +52,18 @@ PRODUCTS_LIST_SCHEMA: dict[str, Any] = {
     },
 }
 
+PRODUCTS_ANY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["responseCode", "products"],
+    "properties": {
+        "responseCode": {"const": 200},
+        "products": {
+            "type": "array",
+            "items": {"type": "object"},
+        },
+    },
+}
+
 BRANDS_LIST_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["responseCode", "brands"],
@@ -96,6 +108,7 @@ USER_DETAIL_SCHEMA: dict[str, Any] = {
 _SCHEMA_NAMES: dict[int, str] = {
     id(MESSAGE_RESPONSE_SCHEMA): "MESSAGE_RESPONSE_SCHEMA",
     id(PRODUCTS_LIST_SCHEMA): "PRODUCTS_LIST_SCHEMA",
+    id(PRODUCTS_ANY_SCHEMA): "PRODUCTS_ANY_SCHEMA",
     id(BRANDS_LIST_SCHEMA): "BRANDS_LIST_SCHEMA",
     id(USER_DETAIL_SCHEMA): "USER_DETAIL_SCHEMA",
 }

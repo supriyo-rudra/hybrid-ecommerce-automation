@@ -1,0 +1,61 @@
+name: Target reachability preflight
+description: >-
+  Detect shared-runner IP blocks or HTML interstitials from the external target
+  so jobs can skip cleanly instead of reporting false test failures.
+
+inputs:
+  suite-label:
+    description: Human-readable suite name used in annotations and the step summary
+    required: true
+  target-url:
+    description: API endpoint probed for reachability
+    required: false
+    default: https://automationexercise.com/api/productsList
+
+outputs:
+  blocked:
+    description: "'true' when the target is blocked by HTTP 403 or an HTML interstitial"
+    value: ${{ steps.preflight.outputs.blocked }}
+  reason:
+    description: Short explanation of why the target was considered blocked
+    value: ${{ steps.preflight.outputs.reason }}
+
+runs:
+  using: composite
+  steps:
+    - name: Probe target reachability
+      id: preflight
+      shell: bash
+      env:
+        TARGET_URL: ${{ inputs.target-url }}
+        SUITE_LABEL: ${{ inputs.suite-label }}
+      run: |
+        tmp="$(mktemp)"
+        blocked=false
+        reason=""
+        for attempt in 1 2; do
+          status=$(curl -sS -o "$tmp" -w "%{http_code}" --max-time 15 "$TARGET_URL" || echo "000")
+          head_char=$(head -c 20 "$tmp" | tr -d '[:space:]' | cut -c1)
+          echo "Attempt $attempt — target preflight HTTP status: $status (first non-space char: ${head_char:-empty})"
+          if [ "$status" = "403" ] || { [ "$status" = "200" ] && [ "$head_char" = "<" ]; }; then
+            blocked=true
+            reason="HTTP $status"
+            [ "$status" = "200" ] && reason="HTTP 200 HTML interstitial instead of JSON"
+            [ "$attempt" -eq 1 ] && sleep 5
+          else
+            blocked=false
+            reason=""
+            break
+          fi
+        done
+        rm -f "$tmp"
+        echo "blocked=$blocked" >> "$GITHUB_OUTPUT"
+        echo "reason=$reason" >> "$GITHUB_OUTPUT"
+        if [ "$blocked" = "true" ]; then
+          echo "::warning title=External block/interstitial (${SUITE_LABEL})::automationexercise.com returned $reason to this GitHub runner IP across 2 attempts. Skipping ${SUITE_LABEL} on this runner rather than reporting a false code failure."
+          {
+            echo "### ${SUITE_LABEL} — Skipped (External $reason)"
+            echo ""
+            echo "Target returned $reason to this shared runner IP across 2 attempts."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi

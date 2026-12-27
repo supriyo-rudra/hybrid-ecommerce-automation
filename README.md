@@ -218,16 +218,17 @@ Reports are mounted back to `./reports/`.
 
 ## CI/CD & Reports
 
-The workflow in `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatch, and a nightly schedule (`02:30 UTC` / `08:00 AM IST`).
+The workflow in `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, manual dispatch, and a nightly schedule (`02:30 UTC` / `08:00 AM IST`, with a fallback slot at `02:45 UTC` / `08:15 AM IST`).
 
 Jobs executed:
-1. **`api-pytest`** — 14 parallel REST API tests
-2. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
-3. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
-4. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
-5. **`build-report`** (`main` non-PR) — restores the Allure history + archived-report caches (last 7 days), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims history by timestamp, merges software versions from every test job, injects the **Run Summary** + **Previous Runs** + **Documentation** sidebar tabs, builds the enriched `run-summary.json`, archives the full report under `allure/archive/<run_number>/` and prunes records older than 7 days, builds `index.html`, and uploads `combined-qa-report`
-6. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
-7. **`notify-email`** (`main` non-PR, `always()`) — emails the enriched run summary (date/time, runtime, pass/fail/error/skipped, pass %, previous pass %, build details, software versions, suite breakdown, failures, slowest tests, tags, last-7-days trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
+1. **`schedule-gate`** — runs on every event; for scheduled events it checks GitHub's API and lets only the earliest same-day scheduled run execute, so the 08:15 IST fallback is skipped if the primary 08:00 IST run started (and vice versa if the primary slot was dropped/delayed).
+2. **`api-pytest`** — 14 parallel REST API tests
+3. **`newman-api`** — Postman collection + CSV data-driven search (23 requests)
+4. **`ui-pytest` (matrix: `chrome`, `firefox`)** — 7 cross-browser UI & E2E tests
+5. **`bdd-pytest` (`chrome`)** — 7 `pytest-bdd` Gherkin scenarios
+6. **`build-report`** (`main` non-PR) — restores the Allure history + archived-report caches (last 7 days), merges all Allure results via Allure CLI `2.46.2` on Java 17, trims history by timestamp, merges software versions from every test job, injects the **Run Summary** + **Previous Runs** + **Documentation** sidebar tabs, builds the enriched `run-summary.json`, archives the full report under `allure/archive/<run_number>/` and prunes records older than 7 days, builds `index.html`, and uploads `combined-qa-report`
+7. **`deploy-pages`** (`main` non-PR) — deploys the combined reports to GitHub Pages
+8. **`notify-email`** (`main` non-PR, `always()`) — emails the enriched run summary (date/time, runtime, pass/fail/error/skipped, pass %, previous pass %, build details, software versions, suite breakdown, failures, slowest tests, tags, last-7-days trend) with a plain-text `qa-summary-run-<N>.txt` attachment and links to the hosted reports/artifacts (skipped with a warning when SMTP secrets are not configured; email is not sent for pull-request runs)
 
 ### Allure History & Archived Reports (Last 7 Days)
 

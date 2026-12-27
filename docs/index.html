@@ -818,7 +818,7 @@
           <!-- Bottom bar -->
           <rect x="16" y="286" width="788" height="22" rx="5" fill="#e2e8f0"/>
           <text x="410" y="301" text-anchor="middle" font-size="9" font-weight="600" fill="#1e293b">
-            Runtime: Local Python venv  ·  Docker Compose (shared image + shm_size: 2gb)  ·  GitHub Actions (6 jobs · push · PR · nightly 02:30 UTC / 08:00 IST · manual)
+            Runtime: Local Python venv  ·  Docker Compose (shared image + shm_size: 2gb)  ·  GitHub Actions (8 jobs · push · PR · nightly 02:30 UTC / 08:00 IST + fallback 02:45 UTC / 08:15 IST · manual)
           </text>
 
           <!-- Arrows -->
@@ -1254,9 +1254,9 @@
       <ul>
         <li><strong><code>push</code> to <code>main</code>:</strong> Runs all 5 test jobs plus report generation, rolling last-7-days Allure history/archive retention (older records deleted automatically), GitHub Pages deployment and the email notification.</li>
         <li><strong><code>pull_request</code> targeting <code>main</code>:</strong> Runs all 5 test jobs for PR gating; skips <code>build-report</code>, <code>deploy-pages</code> and <code>notify-email</code> so unmerged PRs never overwrite live GitHub Pages or send report emails.</li>
-        <li><strong><code>schedule</code> (<code>cron: "30 2 * * *"</code>):</strong> Automated <strong>daily regression run at 02:30 UTC (08:00 AM IST)</strong> on <code>main</code>. <em>(Note: GitHub pauses cron schedules after 60 days of repository inactivity and may start jobs a few minutes late during peak UTC windows.)</em></li>
+        <li><strong><code>schedule</code> (<code>cron: "30 2 * * *"</code> + fallback <code>cron: "45 2 * * *"</code>):</strong> Automated <strong>daily regression run at 02:30 UTC (08:00 AM IST)</strong> on <code>main</code>, with a backup slot at <strong>02:45 UTC (08:15 AM IST)</strong>. GitHub's cron scheduler is best-effort and can delay or drop a slot under load, so the <code>schedule-gate</code> job compares same-day scheduled runs via the GitHub API and allows only the earliest one to execute — preventing duplicate runs when both slots fire. <em>(Note: GitHub pauses cron schedules after 60 days of repository inactivity and may start jobs a few minutes late during peak UTC windows.)</em></li>
         <li><strong><code>workflow_dispatch</code>:</strong> Allows one-click manual execution from the GitHub Actions tab at any time.</li>
-        <li><strong>Permissions:</strong> <code>contents: read</code>, <code>pages: write</code>, <code>id-token: write</code> (minimum scope required for OIDC-based GitHub Pages deployment).</li>
+        <li><strong>Permissions:</strong> <code>contents: read</code>, <code>pages: write</code>, <code>id-token: write</code> (OIDC-based GitHub Pages deployment), <code>actions: read</code> (lets <code>schedule-gate</code> list same-day schedule runs).</li>
         <li><strong>Concurrency:</strong> Group <code>"pages"</code> with <code>cancel-in-progress: false</code> prevents simultaneous deployments from corrupting Pages state.</li>
       </ul>
 
@@ -1272,6 +1272,18 @@
       </ul>
 
       <h3>Detailed Job-by-Job Pipeline Reference</h3>
+
+      <div class="job-card">
+        <div class="job-head">
+          <span class="job-name">Job 0 — <code>schedule-gate</code> ("Schedule gate (dedupe nightly fallback)")</span>
+          <span class="job-meta">ubuntu-latest · ~5s</span>
+        </div>
+        <ol>
+          <li>Runs on every event. For pushes, pull requests and manual dispatches it immediately outputs <code>run=true</code>.</li>
+          <li>For <code>schedule</code> events it queries the workflow's same-day scheduled runs via the GitHub API (using <code>actions: read</code>) and outputs <code>run=true</code> only for the earliest run id; the later fallback slot outputs <code>run=false</code> and all test/report/deploy/email jobs are skipped.</li>
+          <li>Guarantees at most one nightly execution per day while giving GitHub two chances (08:00 IST primary, 08:15 IST fallback) to start it.</li>
+        </ol>
+      </div>
 
       <div class="job-card">
         <div class="job-head">

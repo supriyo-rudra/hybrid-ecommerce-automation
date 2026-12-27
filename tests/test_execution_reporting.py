@@ -81,7 +81,7 @@ def _write_fake_report(public_dir: Path, profile_id: str, event: str, schedule: 
         json.dumps(
             {
                 "status": "passed",
-                "statistic": {"total": 2, "passed": 2, "failed": 0, "broken": 0, "skipped": 0},
+                "statistic": {"total": 3, "passed": 3, "failed": 0, "broken": 0, "skipped": 0},
                 "time": {
                     "start": 1798338600000,
                     "stop": 1798338615000,
@@ -93,28 +93,43 @@ def _write_fake_report(public_dir: Path, profile_id: str, event: str, schedule: 
         encoding="utf-8",
     )
     (report_dir / "environment.json").write_text("{}", encoding="utf-8")
-    for idx, (full_name, labels) in enumerate(
+    # Use the same dotted fullName/package label format that allure-pytest
+    # emits in real CI runs (not just path-style pytest node ids).
+    for idx, (full_name, package, name, labels) in enumerate(
         [
             (
-                "tests/api/test_catalog_api.py::TestCatalogAPI::test_get_all_products_matches_schema",
+                "tests.api.test_catalog_api.TestCatalogAPI#test_get_all_products_matches_schema",
+                "tests.api.test_catalog_api",
+                "test_get_all_products_matches_schema",
                 ["api", "smoke", "schema"],
             ),
             (
-                "tests/api/test_negative_boundary_api.py::TestNegativeAndBoundaryAPI::test_get_verify_login_returns_405",
+                "tests.api.test_negative_boundary_api.TestNegativeAndBoundaryAPI#test_get_verify_login_returns_405",
+                "tests.api.test_negative_boundary_api",
+                "test_get_verify_login_returns_405",
                 ["api", "negative", "method"],
+            ),
+            (
+                "tests.ui.test_checkout_e2e.TestCheckoutE2E#test_place_order_end_to_end",
+                "tests.ui.test_checkout_e2e",
+                "test_place_order_end_to_end",
+                ["ui", "e2e", "regression"],
             ),
         ]
     ):
         (results_dir / f"{idx + 1}-result.json").write_text(
             json.dumps(
                 {
-                    "name": full_name.rsplit("::", 1)[-1],
+                    "name": name,
                     "fullName": full_name,
                     "historyId": f"history-{idx}",
                     "status": "passed",
                     "start": 1798338600000 + idx * 2000,
                     "stop": 1798338601500 + idx * 2000,
-                    "labels": [{"name": "parentSuite", "value": "API Tests (Pytest)"}]
+                    "labels": [
+                        {"name": "parentSuite", "value": "API Tests (Pytest)"},
+                        {"name": "package", "value": package},
+                    ]
                     + [{"name": "tag", "value": tag} for tag in labels],
                 }
             ),
@@ -220,8 +235,10 @@ class TestExecutionReporting:
             assert {
                 "tests/api/test_catalog_api.py",
                 "tests/api/test_negative_boundary_api.py",
+                "tests/ui/test_checkout_e2e.py",
             } <= actual_files
             assert summary["current_run"]["script_breakdown"]
+            assert {s["file"] for s in summary["current_run"]["script_breakdown"]} == actual_files
 
     def test_email_contains_trigger_batch_full_run_and_scripts(self, tmp_path: Path) -> None:
         for idx, (profile_id, event, schedule, expected_tags, expected_full) in enumerate(REPORTING_SCENARIOS):

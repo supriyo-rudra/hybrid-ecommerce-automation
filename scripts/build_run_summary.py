@@ -249,6 +249,47 @@ def store_metadata_by_run(store_dir: Path | None) -> dict[str, dict[str, Any]]:
     return result
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _source_file_from_result(full_name: str, labels: dict[str, str]) -> str:
+    """Resolve the Python test script that produced an Allure result.
+
+    allure-pytest writes ``package`` as a dotted module path and ``fullName``
+    as ``tests.api.test_x.TestClass#test_name`` (or a ``path::test`` node id
+    for some plugins), so handle both forms and path-style names.
+    """
+    package = str(labels.get("package") or "").strip()
+    if package:
+        if package.startswith("tests/") and package.endswith(".py"):
+            return package
+        candidate = package.replace(".", "/") + ".py"
+        if candidate.startswith("tests/"):
+            return candidate
+    raw = str(full_name or "").strip()
+    if not raw:
+        return ""
+    if "::" in raw:
+        candidate = raw.split("::", 1)[0].strip()
+        if candidate.startswith("tests/") and candidate.endswith(".py"):
+            return candidate
+    head = re.split(r"[#:]", raw, maxsplit=1)[0].strip()
+    if head.startswith("tests."):
+        parts = head.split(".")
+        for end in range(len(parts), 1, -1):
+            candidate = "/".join(parts[:end]) + ".py"
+            if (REPO_ROOT / candidate).is_file():
+                return candidate
+        # Module file may not exist locally (e.g. renamed/deleted test); drop a
+        # trailing Capitalized class segment and use the remaining module path.
+        while parts and parts[-1][:1].isupper():
+            parts.pop()
+        if len(parts) >= 2:
+            return "/".join(parts) + ".py"
+    match = re.search(r"(tests/[\w./-]+\.py)", raw)
+    return match.group(1) if match else ""
+
+
 def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
     """Aggregate per-test failure/slowest/tag details from Allure result files."""
     details: dict[str, Any] = {
@@ -293,15 +334,7 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
             duration_ms = max(0, int(stop_ms - start_ms))
         name = str(data.get("name") or path.stem)
         full_name = str(data.get("fullName") or name)
-        source_file = ""
-        if "::" in full_name:
-            candidate = full_name.split("::", 1)[0].strip()
-            if candidate.startswith("tests/") and candidate.endswith(".py"):
-                source_file = candidate
-        if not source_file:
-            match = re.search(r"(tests/[\w./-]+\.py)", full_name)
-            if match:
-                source_file = match.group(1)
+        source_file = _source_file_from_result(full_name, labels)
         test_key = str(data.get("historyId") or full_name or name)
         message = ""
         status_details = data.get("statusDetails")

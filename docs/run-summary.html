@@ -353,6 +353,33 @@
   }
 
   .chip small { color: var(--text-muted); font-weight: 500; }
+  .chip-trigger { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+  .chip-batch { background: #dcfce7; border-color: #86efac; color: #166534; }
+  html[data-theme="dark"] .chip-trigger { background: rgba(30, 64, 175, 0.35); border-color: #3b82f6; color: #bfdbfe; }
+  html[data-theme="dark"] .chip-batch { background: rgba(22, 101, 52, 0.35); border-color: #22c55e; color: #bbf7d0; }
+
+  .full-banner {
+    margin: 0 0 14px;
+    padding: 11px 14px;
+    border: 1px solid #f59e0b;
+    border-radius: 10px;
+    background: #fef3c7;
+    color: #78350f;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  html[data-theme="dark"] .full-banner { background: rgba(180, 83, 9, 0.28); border-color: #d97706; color: #fde68a; }
+
+  .stage-table { min-width: 900px; }
+  .stage-table td { vertical-align: top; font-size: 12px; }
+  .stage-table code, .code-block {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .stage-list { margin: 3px 0 0; padding-left: 16px; }
+  .stage-list li { margin: 1px 0; }
 
   .links-box {
     display: flex;
@@ -706,6 +733,95 @@
           kv("Pass rate", esc(fmtPct(passPct)) + (prevPct != null ? " · prev " + esc(fmtPct(prevPct)) : "")) +
           "</div>";
 
+        // Execution profile: trigger tags, batch tags, full-run flag, scripts.
+        var execution = (run.execution && typeof run.execution === "object" && Object.keys(run.execution).length)
+          ? run.execution
+          : ((!viewingArchived && summary && summary.execution && Object.keys(summary.execution).length) ? summary.execution : {});
+        var execTrigger = execution.trigger || {};
+        var execTriggerTags = Array.isArray(execution.trigger_tags) ? execution.trigger_tags : (Array.isArray(execTrigger.tags) ? execTrigger.tags : []);
+        var execBatchTags = Array.isArray(execution.batch_tags) ? execution.batch_tags : [];
+        var execStages = Array.isArray(execution.stages) ? execution.stages : [];
+        var execActual = Array.isArray(execution.actual_scripts)
+          ? execution.actual_scripts
+          : (Array.isArray(run.script_breakdown) ? run.script_breakdown : []);
+        var execHelpers = Array.isArray(execution.support_scripts) ? execution.support_scripts : [];
+        var execHasData = !!(execution.profile_id || execution.batch || execTriggerTags.length || execBatchTags.length || execStages.length);
+        var tagChips = function (tags, cls) {
+          if (!tags || !tags.length) return '<span class="muted">—</span>';
+          return '<div class="chips">' + tags.map(function (tag) {
+            return '<span class="chip ' + cls + '">' + esc(tag) + "</span>";
+          }).join("") + "</div>";
+        };
+        var executionSection = "";
+        if (execHasData) {
+          var fullBanner = execution.is_full_run
+            ? '<div class="full-banner">🏁 FULL RUN — ' + esc(execution.full_run_label || "All configured suites") + "</div>"
+            : "";
+          var execGrid = '<div class="kv-grid">' +
+            kv("Workflow profile", esc(execution.profile_label || run.workflow || "—")) +
+            kv("Batch", "<strong>" + esc(execution.batch || "—") + "</strong>") +
+            kv("Run type", esc(execution.run_type || "—")) +
+            kv("Trigger", esc(execTrigger.label || run.event || "—")) +
+            kv("Trigger tags", tagChips(execTriggerTags, "chip-trigger")) +
+            kv("Batch tags", tagChips(execBatchTags, "chip-batch")) +
+            kv("Full run", execution.is_full_run ? "<strong>YES — " + esc(execution.full_run_label || "FULL RUN") + "</strong>" : "No — focused batch") +
+            kv("Supported triggers", esc((execution.supported_events || []).join(", ") || "—")) +
+            kv("Stages configured", esc(execution.stage_count != null ? execution.stage_count : execStages.length)) +
+            (execution.workflow_file ? kv("Workflow file", "<code>.github/workflows/" + esc(execution.workflow_file) + "</code>", true) : "") +
+            "</div>";
+
+          var stageRows = execStages.map(function (stage) {
+            var markers = stage.markers || "—";
+            var browsers = Array.isArray(stage.browsers) ? stage.browsers : [];
+            var scripts = Array.isArray(stage.scripts) ? stage.scripts : [];
+            return "<tr>" +
+              "<td><strong>" + esc(stage.name || stage.job || "Stage") + "</strong>" +
+                '<div class="muted" style="font-size:11px;">job: ' + esc(stage.job || "—") +
+                (stage.runner ? " · runner: " + esc(stage.runner) : "") + "</div>" +
+                (stage.notes ? '<div class="muted" style="font-size:11px;margin-top:3px;">' + esc(stage.notes) + "</div>" : "") +
+              "</td>" +
+              "<td><div><strong>Markers:</strong> <code>" + esc(markers) + "</code></div>" +
+                (browsers.length ? "<div><strong>Browsers:</strong> " + esc(browsers.join(", ")) + "</div>" : "") +
+                (scripts.length ? '<div style="margin-top:4px;"><strong>Scripts:</strong><ul class="stage-list">' +
+                  scripts.map(function (s) { return "<li><code>" + esc(s) + "</code></li>"; }).join("") + "</ul></div>" : "") +
+              "</td>" +
+              '<td><code class="code-block">' + esc(stage.command || "—") + "</code></td>" +
+              "</tr>";
+          }).join("");
+          var stageTable = stageRows
+            ? '<h2>Scripts / Stages Run in This Batch</h2><div class="panel table-wrap"><table class="stage-table"><thead><tr>' +
+              "<th>Stage</th><th>Markers / Browsers / Scripts</th><th>Command</th></tr></thead><tbody>" +
+              stageRows + "</tbody></table></div>"
+            : "";
+
+          var actualRows = execActual.map(function (s) {
+            var ss = statsOf(s);
+            var ok = isPass(s, ss);
+            var badge = ok === null ? '<span class="badge badge-warn">N/A</span>'
+              : (ok ? '<span class="badge badge-pass">PASS</span>' : '<span class="badge badge-fail">FAIL</span>');
+            return "<tr><td><code>" + esc(s.file || "unknown") + "</code></td><td>" + badge + "</td>" +
+              '<td class="right">' + esc(ss.passed) + " / " + esc(ss.total) + "</td>" +
+              '<td class="right">' + esc(fmtPct(passPctOf(s))) + "</td></tr>";
+          }).join("");
+          var actualTable = actualRows
+            ? '<h2>Actual Test Scripts Executed (Allure)</h2><div class="panel table-wrap"><table><thead><tr>' +
+              "<th>Test script</th><th>Result</th><th class=\"right\">Passed / Total</th><th class=\"right\">Pass %</th>" +
+              "</tr></thead><tbody>" + actualRows + "</tbody></table></div>"
+            : "";
+
+          var helperRows = execHelpers.map(function (h) {
+            return "<tr><td><code>" + esc(h.path || "") + "</code></td><td>" + esc(h.purpose || "") +
+              '</td><td class="muted">' + esc(h.when || "") + "</td></tr>";
+          }).join("");
+          var helperTable = helperRows
+            ? '<h2>Shared Automation / Reporting Scripts</h2><div class="panel table-wrap"><table><thead><tr>' +
+              "<th>Script / Action</th><th>Purpose</th><th>When</th></tr></thead><tbody>" + helperRows + "</tbody></table></div>"
+            : "";
+
+          executionSection = '<h2>Execution Profile — Trigger Tags, Batch Tags &amp; Full Run</h2>' + fullBanner + execGrid +
+            stageTable + actualTable + helperTable;
+        }
+
         var suites = Array.isArray(run.suites) ? run.suites : [];
         var suiteRows = suites.map(function (suite) {
           var s = statsOf(suite);
@@ -807,7 +923,7 @@
                 (skipped ? " · " + esc(skipped) + " skipped" : "") + "</small></span>";
             }).join("") + "</div>"
           : '<div class="list-empty" style="border:1px solid var(--border-soft);border-radius:10px;background:var(--bg-card);">No tag/marker breakdown available.</div>';
-        var tagsBox = "<h2>Tags &amp; Markers</h2>" + tagsHtml;
+        var tagsBox = "<h2>Executed Test Markers (Actual)</h2>" + tagsHtml;
 
         var softwareKeys = Object.keys(software);
         var softwareGrid = softwareKeys.length
@@ -830,7 +946,7 @@
           linkItems.push(link(base.replace(/allure\/$/, ""), "Reports Hub"));
         }
 
-        root.innerHTML = head + hero + statCards + buildGrid +
+        root.innerHTML = head + hero + statCards + buildGrid + executionSection +
           suitesTable + trendTable +
           '<h2>Test Details</h2><div class="two-col">' + failuresBox + slowBox + "</div>" +
           tagsBox +

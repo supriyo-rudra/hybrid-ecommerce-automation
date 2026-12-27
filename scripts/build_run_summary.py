@@ -28,6 +28,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from execution_profile import attach_actual_scripts, build_execution_profile  # noqa: E402
+
 
 # --------------------------------------------------------------------------- #
 # Small helpers
@@ -139,6 +145,26 @@ def pass_percentage(stats: dict[str, Any]) -> float | None:
     return round(passed * 100.0 / total, 1)
 
 
+def slim_execution(execution: Any) -> dict[str, Any]:
+    """Compact execution fields stored on trend/archive rows."""
+    data = as_dict(execution)
+    if not data:
+        return {}
+    trigger = as_dict(data.get("trigger"))
+    return {
+        "profile_id": str(data.get("profile_id") or ""),
+        "profile_label": str(data.get("profile_label") or ""),
+        "batch": str(data.get("batch") or ""),
+        "run_type": str(data.get("run_type") or ""),
+        "is_full_run": bool(data.get("is_full_run")),
+        "full_run_badge": str(data.get("full_run_badge") or ""),
+        "trigger_label": str(trigger.get("label") or ""),
+        "trigger_tags": list(data.get("trigger_tags") or trigger.get("tags") or []),
+        "batch_tags": list(data.get("batch_tags") or []),
+        "stage_count": int(data.get("stage_count") or 0),
+    }
+
+
 def derive_status(stats: dict[str, Any], raw_status: Any = None) -> str:
     if raw_status and raw_status not in ("unknown", "None"):
         return str(raw_status)
@@ -230,6 +256,7 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
         "failed_tests_total": 0,
         "slowest_tests": [],
         "tag_breakdown": [],
+        "script_breakdown": [],
         "result_file_count": 0,
     }
     if not results_dir or not results_dir.is_dir():
@@ -266,6 +293,15 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
             duration_ms = max(0, int(stop_ms - start_ms))
         name = str(data.get("name") or path.stem)
         full_name = str(data.get("fullName") or name)
+        source_file = ""
+        if "::" in full_name:
+            candidate = full_name.split("::", 1)[0].strip()
+            if candidate.startswith("tests/") and candidate.endswith(".py"):
+                source_file = candidate
+        if not source_file:
+            match = re.search(r"(tests/[\w./-]+\.py)", full_name)
+            if match:
+                source_file = match.group(1)
         test_key = str(data.get("historyId") or full_name or name)
         message = ""
         status_details = data.get("statusDetails")
@@ -281,6 +317,7 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
             "duration_ms": duration_ms,
             "message": message,
             "tags": tags,
+            "source_file": source_file,
         }
         existing = latest_by_test.get(test_key)
         if existing is None or (record["stop_ms"], path.name) >= (existing["stop_ms"], existing.get("file", "")):
@@ -289,9 +326,28 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
 
     failed: list[dict[str, Any]] = []
     all_tests: list[dict[str, Any]] = []
-    tag_stats: dict[str, dict[str, int]] = {}
+    tag_stats: dict[str, dict[str, Any]] = {}
+    script_stats: dict[str, dict[str, Any]] = {}
     for record in latest_by_test.values():
         status = record["status"]
+        source_file = record.get("source_file") or ""
+        if source_file:
+            bucket = script_stats.setdefault(
+                source_file,
+                {"file": source_file, "total": 0, "passed": 0, "failed": 0, "broken": 0, "skipped": 0},
+            )
+            bucket["total"] += 1
+            if status == "passed":
+                bucket["passed"] += 1
+            elif status == "failed":
+                bucket["failed"] += 1
+            elif status == "broken":
+                bucket["broken"] += 1
+            elif status == "skipped":
+                bucket["skipped"] += 1
+            else:
+                bucket.setdefault("other", 0)
+                bucket["other"] += 1
         test_entry = {
             "name": record["name"],
             "full_name": record["full_name"],
@@ -333,6 +389,14 @@ def collect_result_details(results_dir: Path | None) -> dict[str, Any]:
         tags.append(bucket)
     tags.sort(key=lambda t: (-t["total"], t["tag"]))
     details["tag_breakdown"] = tags
+
+    scripts = []
+    for bucket in script_stats.values():
+        bucket["pass_percentage"] = pass_percentage(bucket)
+        bucket["errors"] = bucket["broken"]
+        scripts.append(bucket)
+    scripts.sort(key=lambda s: (-s["total"], s["file"]))
+    details["script_breakdown"] = scripts
     return details
 
 
@@ -584,6 +648,7 @@ def build_summary(
             "branch": str(meta.get("branch") or ""),
             "sha": str(meta.get("sha") or ""),
             "actor": str(meta.get("actor") or ""),
+            "execution": slim_execution(meta.get("execution")),
             "legacy": bool(meta.get("legacy", False)),
         }
         trend.append(trend_entry)
@@ -641,6 +706,7 @@ def build_summary(
                     "branch": str(meta.get("branch") or ""),
                     "sha": str(meta.get("sha") or ""),
                     "actor": str(meta.get("actor") or ""),
+                    "execution": slim_execution(meta.get("execution")),
                     "legacy": bool(meta.get("legacy", False)),
                 }
             )
@@ -708,6 +774,14 @@ def build_summary(
     suites = collect_suites(report_dir, results_dir)
     result_details = collect_result_details(results_dir)
     categories = category_breakdown(report_dir)
+    execution = attach_actual_scripts(
+        build_execution_profile(env),
+        result_details["script_breakdown"],
+    )
+    execution_slim = slim_execution(execution)
+    for entry in trend:
+        if entry.get("is_current"):
+            entry["execution"] = execution_slim
 
     pages_base = (env.get("PAGES_BASE_URL") or default_pages_base(repo)).rstrip("/")
     pages_base = f"{pages_base}/" if pages_base else ""
@@ -776,6 +850,8 @@ def build_summary(
         "failed_tests_total": result_details["failed_tests_total"],
         "slowest_tests": result_details["slowest_tests"],
         "tag_breakdown": result_details["tag_breakdown"],
+        "script_breakdown": result_details["script_breakdown"],
+        "execution": execution,
         "categories": categories,
         "environment": environment,
         "software_versions": software_versions,
@@ -796,6 +872,7 @@ def build_summary(
         "retention_days": retention_value,
         "cutoff_at": iso_utc(cutoff),
         "current_run": current_run,
+        "execution": execution,
         "previous_run": previous_run,
         "trend": trend,
         "software_versions": software_versions,

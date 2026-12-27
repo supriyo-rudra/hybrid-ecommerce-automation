@@ -165,6 +165,8 @@ jobs:
 
       - name: Build enriched QA run summary (date/time, runtime, pass %, versions)
         if: steps.generate.outputs.generated == 'true'
+        env:
+          GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
         run: |
           python3 scripts/build_run_summary.py \
             --report-dir public/allure \
@@ -282,9 +284,15 @@ jobs:
                   grid.innerHTML = cells.map(function (c) {
                     return '<div class="cell"><div class="k">' + esc(c[0]) + '</div><div class="v ' + c[2] + '">' + esc(c[1]) + "</div></div>";
                   }).join("");
+                  var ex = run.execution || data.execution || {};
+                  var exTrigger = ex.trigger || {};
                   meta.textContent = [
                     run.run_started_at ? "Started " + run.run_started_at : "",
-                    run.event ? "trigger " + run.event : "",
+                    ex.batch ? "batch " + ex.batch : "",
+                    ex.is_full_run ? "FULL RUN" : "",
+                    exTrigger.label || exTrigger.event ? "trigger " + (exTrigger.label || exTrigger.event) : (run.event ? "trigger " + run.event : ""),
+                    (ex.trigger_tags && ex.trigger_tags.length) ? "trigger tags: " + ex.trigger_tags.join(", ") : "",
+                    (ex.batch_tags && ex.batch_tags.length) ? "batch tags: " + ex.batch_tags.join(", ") : "",
                     run.branch ? "branch " + run.branch : "",
                     run.run_id ? "Actions run ID " + run.run_id : "",
                     data.retention_days ? "retention: last " + data.retention_days + " days" : ""
@@ -387,5 +395,6 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           MAIL_SUBJECT_PREFIX: ${{ vars.MAIL_SUBJECT_PREFIX }}
           PAGES_BASE_URL: ${{ vars.PAGES_BASE_URL }}
+          GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
           NEEDS_JSON: ${{ inputs.caller_needs_json }}
         run: python3 scripts/send_report_email.py --public-dir public

@@ -329,6 +329,11 @@ def build_metadata(
         software.setdefault(key, str(value))
     status = derive_status(stats, summary.get("status"))
     pass_pct = pass_percentage(stats)
+    script_dir = Path(__file__).resolve().parent
+    if str(script_dir) not in sys.path:
+        sys.path.insert(0, str(script_dir))
+    from execution_profile import build_execution_profile  # noqa: E402
+    fallback_execution = build_execution_profile(env)
     return {
         "run_number": run_number_value,
         "run_id": run_id,
@@ -359,6 +364,8 @@ def build_metadata(
         "failed_tests_total": 0,
         "slowest_tests": [],
         "tag_breakdown": [],
+        "script_breakdown": [],
+        "execution": fallback_execution,
         "environment": strip_version_duplicates(
             as_dict(report_meta.get("environment")), software
         ),
@@ -427,6 +434,8 @@ def enrich_legacy_metadata(meta: dict[str, Any], run_dir: Path) -> dict[str, Any
     enriched.setdefault("failed_tests_total", 0)
     enriched.setdefault("slowest_tests", [])
     enriched.setdefault("tag_breakdown", [])
+    enriched.setdefault("script_breakdown", [])
+    enriched.setdefault("execution", {})
     enriched.setdefault("retries", 0)
     enriched.setdefault("previous_run", None)
     enriched.setdefault("legacy", True)
@@ -530,6 +539,8 @@ def manifest_entry(meta: dict[str, Any], run_number_key: str) -> dict[str, Any]:
         "failed_tests_total": int(meta.get("failed_tests_total") or 0),
         "slowest_tests": meta.get("slowest_tests") or [],
         "tag_breakdown": meta.get("tag_breakdown") or [],
+        "script_breakdown": meta.get("script_breakdown") or [],
+        "execution": meta.get("execution") or {},
         "environment": meta.get("environment") or {},
         "software_versions": meta.get("software_versions") or {},
         "links": meta.get("links") or {},

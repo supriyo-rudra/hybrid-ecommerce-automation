@@ -54,6 +54,12 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from execution_profile import build_execution_profile  # noqa: E402
+
 DEFAULT_SMTP_HOST = "smtp.gmail.com"
 DEFAULT_SMTP_PORT = 465
 DEFAULT_SUBJECT_PREFIX = "[QA]"
@@ -485,6 +491,14 @@ def build_context(public_dir: Path, env: dict[str, str]) -> dict[str, Any]:
     links.setdefault("actions_run", run_url)
     links.setdefault("workflow_artifacts", f"{run_url}#artifacts" if run_url else "")
 
+    execution = as_dict(current.get("execution")) or as_dict(run_summary.get("execution"))
+    if not execution:
+        execution = build_execution_profile({
+            **env,
+            "WORKFLOW": str(current.get("workflow") or env.get("GITHUB_WORKFLOW", "")),
+            "EVENT_NAME": str(current.get("event") or env.get("GITHUB_EVENT_NAME", "")),
+        })
+
     suites = parse_needs(env.get("NEEDS_JSON", ""))
     failed_jobs = [
         suite
@@ -538,6 +552,7 @@ def build_context(public_dir: Path, env: dict[str, str]) -> dict[str, Any]:
         "pass_percentage_delta": delta,
         "previous_run": previous_run,
         "trend": trend,
+        "execution": execution,
         "suites": suites,
         "test_suites": test_suites,
         "failed_jobs": failed_jobs,
@@ -566,13 +581,20 @@ def build_subject(ctx: dict[str, Any], prefix: str) -> str:
     passed = stats["passed"]
     total = ctx["total_tests"]
     event = ctx["event"]
-    run_label = f"Run #{ctx['run_number']} ({event})"
+    execution = as_dict(ctx.get("execution"))
+    batch = str(execution.get("batch") or "").strip()
+    context = f"{event} · {batch}" if batch else event
+    if execution.get("is_full_run"):
+        context = f"FULL RUN · {context}"
+    run_label = f"Run #{ctx['run_number']} ({context})"
     prefix = prefix.strip()
     pct = fmt_pct(ctx.get("pass_percentage"))
     prev = ctx.get("previous_pass_percentage")
     prev_part = f" · prev {fmt_pct(prev)}" if prev is not None else ""
+    full_flag = " [FULL RUN]" if execution.get("is_full_run") else ""
+    head = f"{prefix}{full_flag}".strip()
     if ctx["overall"] == "pass":
-        return f"{prefix} ✅ PASS - {passed}/{total} passed ({pct}){prev_part} - {run_label}".strip()
+        return f"{head} ✅ PASS - {passed}/{total} passed ({pct}){prev_part} - {run_label}".strip()
     if ctx["overall"] == "fail":
         if ctx["failed_tests_count"]:
             detail = (
@@ -581,8 +603,8 @@ def build_subject(ctx: dict[str, Any], prefix: str) -> str:
         else:
             names = ", ".join(job["label"] for job in ctx["failed_jobs"]) or "pipeline job"
             detail = f"job failure: {names}"
-        return f"{prefix} ❌ FAIL - {detail}{prev_part} - {run_label}".strip()
-    return f"{prefix} ⚠️ NO TEST RESULTS - {run_label}".strip()
+        return f"{head} ❌ FAIL - {detail}{prev_part} - {run_label}".strip()
+    return f"{head} ⚠️ NO TEST RESULTS - {run_label}".strip()
 
 
 def _badge(result: str) -> str:
@@ -769,6 +791,145 @@ def build_html(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
     ]
     build_table = _kv_table(build_items, esc)
 
+    # Execution profile: trigger tags, batch tags, full-run flag and scripts.
+    execution = as_dict(ctx.get("execution"))
+    exec_trigger = as_dict(execution.get("trigger"))
+    exec_profile = str(execution.get("profile_label") or ctx["workflow"])
+    exec_batch = str(execution.get("batch") or "—")
+    exec_run_type = str(execution.get("run_type") or "—")
+    exec_is_full = bool(execution.get("is_full_run"))
+    exec_full_label = str(execution.get("full_run_label") or "FULL RUN")
+    trigger_tags = [str(t) for t in (execution.get("trigger_tags") or exec_trigger.get("tags") or [])]
+    batch_tags = [str(t) for t in (execution.get("batch_tags") or [])]
+
+    def tag_chips(tags: list[str], bg: str, fg: str) -> str:
+        if not tags:
+            return '<span style="color:#94a3b8;">—</span>'
+        return " ".join(
+            '<span style="display:inline-block;margin:1px 4px 1px 0;padding:2px 8px;border-radius:999px;'
+            f'background:{bg};color:{fg};font-size:11px;font-weight:700;">{esc(tag)}</span>'
+            for tag in tags
+        )
+
+    full_banner = ""
+    if exec_is_full:
+        full_banner = (
+            '<div style="margin:10px 0 2px;padding:10px 12px;background:#fef3c7;border:1px solid #f59e0b;'
+            'border-radius:8px;color:#78350f;font-size:12.5px;font-weight:700;">'
+            f'🏁 FULL RUN — {esc(exec_full_label)}</div>'
+        )
+    exec_items = [
+        ("Workflow profile", esc(exec_profile)),
+        ("Batch", "<strong>" + esc(exec_batch) + "</strong>"),
+        ("Run type", esc(exec_run_type)),
+        ("Trigger", esc(exec_trigger.get("label") or ctx["event"])),
+        ("Trigger tags", tag_chips(trigger_tags, "#dbeafe", "#1e40af")),
+        ("Batch tags", tag_chips(batch_tags, "#dcfce7", "#166534")),
+        (
+            "Full run",
+            "<strong>YES — " + esc(exec_full_label) + "</strong>"
+            if exec_is_full
+            else "No — focused batch (see batch tags / stage markers)",
+        ),
+        (
+            "Supported triggers",
+            esc(", ".join(execution.get("supported_events") or []) or "—"),
+        ),
+    ]
+    execution_table = _kv_table(exec_items, esc)
+
+    stages = execution.get("stages") if isinstance(execution.get("stages"), list) else []
+    stage_rows = []
+    for stage in stages:
+        if not isinstance(stage, dict):
+            continue
+        stage_scripts = stage.get("scripts") if isinstance(stage.get("scripts"), list) else []
+        browsers = stage.get("browsers") if isinstance(stage.get("browsers"), list) else []
+        markers = str(stage.get("markers") or "—")
+        runner = str(stage.get("runner") or "")
+        command = str(stage.get("command") or "")
+        notes = str(stage.get("notes") or "")
+        stage_rows.append(
+            "<tr>"
+            f'<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;vertical-align:top;">'
+            f'<strong>{esc(stage.get("name", stage.get("job", "Stage")))}</strong>'
+            + (f'<div style="color:#64748b;font-size:10.5px;">job: {esc(stage.get("job", ""))}'
+               + (f' · runner: {esc(runner)}' if runner else "") + "</div>")
+            + (f'<div style="color:#64748b;font-size:10.5px;margin-top:2px;">{esc(notes)}</div>' if notes else "")
+            + "</td>"
+            f'<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:11px;vertical-align:top;overflow-wrap:anywhere;">'
+            f'<div><span style="color:#64748b;">Markers:</span> <code>{esc(markers)}</code></div>'
+            + (f'<div><span style="color:#64748b;">Browsers:</span> {esc(", ".join(str(b) for b in browsers))}</div>' if browsers else "")
+            + f'<div style="margin-top:4px;"><span style="color:#64748b;">Scripts:</span><br>'
+            + "<br>".join("<code>" + esc(str(s)) + "</code>" for s in stage_scripts)
+            + "</div></td>"
+            f'<td style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:11px;vertical-align:top;overflow-wrap:anywhere;">'
+            f'<code>{esc(command)}</code></td>'
+            "</tr>"
+        )
+    stages_table = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">'
+        '<tr style="background:#f1f5f9;color:#475569;font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;">'
+        '<th align="left" style="padding:6px 8px;">Stage</th><th align="left" style="padding:6px 8px;">Markers / Browsers / Scripts</th>'
+        '<th align="left" style="padding:6px 8px;">Command</th></tr>'
+        + "".join(stage_rows)
+        + "</table>"
+        if stage_rows
+        else ""
+    )
+
+    actual_scripts = execution.get("actual_scripts") if isinstance(execution.get("actual_scripts"), list) else []
+    actual_script_rows = []
+    for script in actual_scripts[:30]:
+        if not isinstance(script, dict):
+            continue
+        script_stats = normalize_stats(script)
+        script_result = "failed" if script_stats["failed"] + script_stats["broken"] > 0 else "passed"
+        actual_script_rows.append(
+            "<tr>"
+            f'<td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;overflow-wrap:anywhere;"><code>{esc(script.get("file", ""))}</code></td>'
+            f'<td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;">{_badge(script_result)}</td>'
+            f'<td align="right" style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;">{script_stats["passed"]}/{script_stats["total"]}</td>'
+            f'<td align="right" style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;">{esc(fmt_pct(pass_percentage(script_stats)))}</td>'
+            "</tr>"
+        )
+    actual_scripts_table = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">'
+        '<tr style="background:#f1f5f9;color:#475569;font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;">'
+        '<th align="left" style="padding:6px 8px;">Test script executed (Allure)</th><th align="left" style="padding:6px 8px;">Result</th>'
+        '<th align="right" style="padding:6px 8px;">Passed/Total</th><th align="right" style="padding:6px 8px;">Pass %</th></tr>'
+        + "".join(actual_script_rows)
+        + "</table>"
+        if actual_script_rows
+        else ""
+    )
+
+    support_scripts = execution.get("support_scripts") if isinstance(execution.get("support_scripts"), list) else []
+    support_rows = []
+    for helper in support_scripts:
+        if not isinstance(helper, dict):
+            continue
+        support_rows.append(
+            "<tr>"
+            f'<td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;overflow-wrap:anywhere;"><code>{esc(helper.get("path", ""))}</code></td>'
+            f'<td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11.5px;">{esc(helper.get("purpose", ""))}</td>'
+            f'<td style="padding:5px 8px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#64748b;">{esc(helper.get("when", ""))}</td>'
+            "</tr>"
+        )
+    support_table = (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        'style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">'
+        '<tr style="background:#f1f5f9;color:#475569;font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;">'
+        '<th align="left" style="padding:6px 8px;">Script / Action</th><th align="left" style="padding:6px 8px;">Purpose</th>'
+        '<th align="left" style="padding:6px 8px;">When</th></tr>'
+        + "".join(support_rows)
+        + "</table>"
+        if support_rows
+        else ""
+    )
+
     # Software versions / environment
     software_items = [(k, "<code>" + esc(v) + "</code>") for k, v in ctx["software_versions"].items()]
     software_table = _kv_table(software_items, esc) if software_items else ""
@@ -917,6 +1078,10 @@ def build_html(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
     if ctx["actor"]:
         meta_bits.append(f"Triggered by <strong>{esc(ctx['actor'])}</strong>")
     meta_bits.append(f"Event <code>{esc(ctx['event'])}</code>")
+    if exec_batch and exec_batch != "—":
+        meta_bits.append(f"Batch <strong>{esc(exec_batch)}</strong>")
+    if exec_is_full:
+        meta_bits.append('<strong style="color:#92400e;">FULL RUN</strong>')
 
     previous_html = ""
     prev = ctx.get("previous_run") or {}
@@ -963,6 +1128,12 @@ def build_html(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
 {previous_html}
 {heading('Build Details')}
 {build_table}
+{full_banner}
+{heading('Execution Profile — Trigger Tags, Batch Tags & Full Run')}
+{execution_table}
+{heading('Scripts / Stages Run in This Batch') + stages_table if stages_table else ''}
+{heading('Actual Test Scripts Executed (Allure)') + actual_scripts_table if actual_scripts_table else ''}
+{heading('Shared Automation / Reporting Scripts') + support_table if support_table else ''}
 {heading('Pipeline Jobs') if jobs_table else ''}
 {jobs_table}
 {heading('Test Suites (Allure)') + test_suites_table if test_suites_table else ''}
@@ -990,8 +1161,13 @@ Automated notification from <strong>{esc(ctx['workflow'])}</strong> · {esc(ctx[
 
 def build_text(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
     stats = ctx["stats"]
+    text_execution = as_dict(ctx.get("execution"))
+    text_batch = str(text_execution.get("batch") or "").strip()
+    text_context = f"{ctx['event']} · {text_batch}" if text_batch else str(ctx["event"])
+    if text_execution.get("is_full_run"):
+        text_context = f"FULL RUN · {text_context}"
     lines = [
-        f"{ctx['workflow']} - Run #{ctx['run_number']} ({ctx['event']})",
+        f"{ctx['workflow']} - Run #{ctx['run_number']} ({text_context})",
         f"Repository: {ctx['repo']}",
         "",
         "Build details:",
@@ -1004,7 +1180,18 @@ def build_text(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
         f"  Runtime (Allure test wall-clock): {ctx['runtime_human']} ({ctx['runtime_ms']} ms)",
         f"  Actions run: {ctx['run_url'] or 'n/a'}",
         "",
-        f"Status: {ctx['overall'].upper()}",
+        "Execution profile:",
+        f"  Workflow profile: {ctx['execution'].get('profile_label') or ctx['workflow']}",
+        f"  Batch: {ctx['execution'].get('batch') or 'n/a'}  (run type: {ctx['execution'].get('run_type') or 'n/a'})",
+        f"  Trigger: {as_dict(ctx['execution'].get('trigger')).get('label') or ctx['event']}  (event: {ctx['event']})",
+        f"  Trigger tags: {', '.join(ctx['execution'].get('trigger_tags') or []) or 'n/a'}",
+        f"  Batch tags: {', '.join(ctx['execution'].get('batch_tags') or []) or 'n/a'}",
+        (
+            f"  FULL RUN: YES — {ctx['execution'].get('full_run_label') or 'FULL RUN'}"
+            if ctx['execution'].get('is_full_run')
+            else "  FULL RUN: NO — focused batch (see batch tags and stage markers)"
+        ),
+        f"  Supported triggers: {', '.join(ctx['execution'].get('supported_events') or []) or 'n/a'}",
         "",
         "Tests (Allure):",
         f"  total={stats['total']}, passed={stats['passed']}, failed={stats['failed']}, "
@@ -1023,6 +1210,45 @@ def build_text(ctx: dict[str, Any], attachment: dict[str, Any] | None) -> str:
         )
     else:
         lines.append(f"  previous_run=none inside the last {ctx['retention_days']} days")
+
+    execution = ctx["execution"]
+    stages = execution.get("stages") if isinstance(execution.get("stages"), list) else []
+    if stages:
+        lines.append("")
+        lines.append("Scripts / stages running in this batch:")
+        for stage in stages:
+            browsers = stage.get("browsers") or []
+            lines.append(
+                f"  - {stage.get('name', stage.get('job', 'Stage'))} [job={stage.get('job', 'n/a')}, "
+                f"runner={stage.get('runner', 'n/a')}"
+                + (f", browsers={'+'.join(str(b) for b in browsers)}" if browsers else "")
+                + "]"
+            )
+            lines.append(f"      markers: {stage.get('markers', 'n/a')}")
+            lines.append(f"      command: {stage.get('command', 'n/a')}")
+            if stage.get("scripts"):
+                lines.append(f"      scripts: {', '.join(str(s) for s in stage['scripts'])}")
+            if stage.get("notes"):
+                lines.append(f"      notes: {stage['notes']}")
+
+    actual_scripts = execution.get("actual_scripts") if isinstance(execution.get("actual_scripts"), list) else []
+    if actual_scripts:
+        lines.append("")
+        lines.append("Actual test scripts executed (from Allure results):")
+        for script in actual_scripts:
+            ss = normalize_stats(script)
+            lines.append(
+                f"  - {script.get('file', 'unknown')}: passed={ss['passed']}/{ss['total']}, "
+                f"failed={ss['failed']}, errors={ss['broken']}, skipped={ss['skipped']}, "
+                f"pass={fmt_pct(pass_percentage(ss))}"
+            )
+
+    support_scripts = execution.get("support_scripts") if isinstance(execution.get("support_scripts"), list) else []
+    if support_scripts:
+        lines.append("")
+        lines.append("Shared automation / reporting scripts:")
+        for helper in support_scripts:
+            lines.append(f"  - {helper.get('path', '')}: {helper.get('purpose', '')} ({helper.get('when', '')})")
 
     if ctx["test_suites"]:
         lines.append("")

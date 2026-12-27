@@ -476,8 +476,12 @@
           var branch = entry.branch ? " · " + entry.branch : "";
           var commit = entry.sha ? " · " + entry.sha : "";
           var actor = entry.actor ? " · " + entry.actor : "";
+          var execMeta = entry.execution || {};
+          var batchLine = execMeta.batch
+            ? '<br><small><strong>' + esc(execMeta.is_full_run ? "FULL RUN · " : "") + esc(execMeta.batch) + "</strong></small>"
+            : "";
           var buildHtml = '<span class="muted" style="white-space:normal;">' + esc(trigger + branch + commit) +
-            '<br><small>' + esc(actor.replace(/^ · /, "")) + "</small></span>";
+            batchLine + '<br><small>' + esc(actor.replace(/^ · /, "")) + "</small></span>";
 
           var reportHref = base + (entry.archive_path || ("archive/" + runNumber + "/index.html"));
           var reportLink = '<a class="open-link" href="' + esc(reportHref) + '" target="_top">Open report</a>';

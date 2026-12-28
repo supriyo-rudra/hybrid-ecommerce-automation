@@ -399,7 +399,7 @@ jobs:
   deploy-pages:
     name: Deploy to GitHub Pages
     needs: [build-report]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && needs.build-report.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -122,7 +122,7 @@ docker compose run --rm newman
 
 ## CI/CD & Optional Email Alerts
 
-`.github/workflows/ci.yml` runs on **pushes to `main`**, **pull requests**, **manual dispatch** (`full` / `smoke` / `extended`), and **once daily at `02:30 UTC` (`08:00 AM IST`)**:
+`.github/workflows/ci.yml` runs on **pushes to `main`**, **pull requests**, **manual dispatch** (`full` / `smoke` / `extended`), and **once daily at `02:17 UTC` (`07:47 AM IST`)** (with a deduped backup slot at `02:43 UTC` / `08:13 AM IST` in case GitHub drops the first slot):
 
 1. **`api-pytest`** — API tests (excluding `extended` on PRs) + offline stability checks.
 2. **`newman-api`** — Postman collection + CSV search (skipped on PRs for speed).
